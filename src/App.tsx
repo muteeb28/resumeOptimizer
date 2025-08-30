@@ -1,0 +1,16 @@
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import HomePage from './pages/HomePage'
+import ResumeOptimizer from './pages/ResumeOptimizer'
+
+function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/optimize" element={<ResumeOptimizer />} />
+      </Routes>
+    </Router>
+  )
+}
+
+export default App
