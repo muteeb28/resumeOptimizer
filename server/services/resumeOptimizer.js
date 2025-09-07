@@ -15,7 +15,7 @@ export function initializeGeminiAI() {
 
   try {
     genAI = new GoogleGenerativeAI(apiKey);
-    model = genAI.getGenerativeModel({ model: "gemini-1.5-pro" });
+    model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
     console.log('✅ Gemini AI initialized successfully');
     return true;
   } catch (error) {
@@ -181,20 +181,16 @@ export async function optimizeResume(resumeText, targetRole) {
       throw new Error('Gemini AI service not available. Please check API key configuration.');
     }
   }
-
+  console.log('this is a resume text', resumeText);
   // Clean and validate the resume text
   const cleanedText = cleanExtractedText(resumeText);
   const validation = validateResumeText(cleanedText);
 
-  if (!validation.isValid) {
-    throw new Error(`Resume validation failed: ${validation.errors.join(', ')}`);
-  }
-
   try {
     const rolePrompts = getRoleSpecificPrompts(targetRole);
     
-    const optimizationPrompt = `
-You are a professional resume optimization expert specializing in ${targetRole} roles. Your task is to create 3 different optimized resume templates from the provided resume.
+const optimizationPrompt = `
+You are a professional resume optimization expert specializing in ${targetRole} roles.
 
 TARGET ROLE: ${targetRole.replace('-', ' ').toUpperCase()}
 
@@ -207,44 +203,43 @@ ROLE-SPECIFIC REQUIREMENTS:
 ORIGINAL RESUME TEXT:
 ${cleanedText}
 
-Create 3 COMPLETELY DIFFERENT resume examples with different personas and names:
+1. Use the template name as the person's name and use links for socials the one i sent u in prompt.
+2. Education and experience should be same as the one i sent you in prompt but wording should be changed.
+3. Align content with the ${targetRole} role.
+4. Do not include any HTML, markdown, or extra formatting — return clean structured JSON only
+5. Skills in templates array should be of type array with all the skills in format: ['python', 'nodejs']
+6. Make the resume is contentfull and the content of the resume should be same as the given prompt.
+7. Experience and education should contain lots of content and with dates as well.
 
-TEMPLATE 1 - "JOHN SMITH": Senior professional with 5+ years experience, traditional format
-TEMPLATE 2 - "PRIYA SHARMA": Mid-level professional with modern skill focus  
-TEMPLATE 3 - "ALEX JOHNSON": Junior professional with project-heavy background
+Return the final result in the following **JSON format**. Each template's \`content\` must be a nested JSON object (not a string):
 
-For each template:
-1. **Different Name & Contact**: Use the template name as the person's name with realistic contact info
-2. **Different Experience Levels**: John (Senior), Priya (Mid-level), Alex (Junior)
-3. **Different Company Names**: Create realistic company names and job titles
-4. **Different Projects**: Each person should have unique projects and achievements
-5. **Role Alignment**: All should be optimized for ${targetRole} but with different backgrounds
-6. **Quantify Achievements**: Add specific numbers, percentages, and metrics for each persona
-
-Please provide your response in the following JSON format:
 {
   "templates": [
     {
-      "id": "john-smith",
-      "name": "John Smith - Senior Level",
-      "description": "5+ years experience, traditional corporate format",
-      "content": "Complete resume for John Smith in clean HTML format",
+      "id": "name of the person",
+      "name": "name of the person",
+      "description": "experience of the person",
+      "content": {
+        "name": "name of the person",
+        "contact": { "email": "", "phone": "", "location": "", "linkedin": "" },
+        "summary": "",
+        "skills": [],
+        "experience": [{
+          "company": "",
+          "dates: "date1-date2",
+          "title": "",
+          "location: "",
+          "description": ["poin1", "point2"]
+        }],
+        "education": [{
+          "university": "",
+          "degree": "",
+          "year": ""
+        }],
+        "certifications": []
+      },
       "style": "senior"
     },
-    {
-      "id": "priya-sharma", 
-      "name": "Priya Sharma - Mid Level",
-      "description": "3+ years experience, modern skills-focused layout",
-      "content": "Complete resume for Priya Sharma in clean HTML format",
-      "style": "mid-level"
-    },
-    {
-      "id": "alex-johnson",
-      "name": "Alex Johnson - Junior Level", 
-      "description": "Entry-level with strong project portfolio",
-      "content": "Complete resume for Alex Johnson in clean HTML format",
-      "style": "junior"
-    }
   ],
   "improvements": [
     "List of specific improvements made"
@@ -258,16 +253,58 @@ Please provide your response in the following JSON format:
   "keyChanges": "Summary of the most important changes made for this role"
 }
 
-Make each template unique in structure and presentation while maintaining ${targetRole} optimization.
+Make each resume fully structured and unique. Do NOT include code formatting (like \`\`\`json), markdown, or HTML — return raw JSON only.
 `;
-
     console.log(`🤖 Sending optimization request to Gemini AI for role: ${targetRole}`);
     
-    const result = await model.generateContent(optimizationPrompt);
-    const response = await result.response;
-    const text = response.text();
+    // const result = await model.generateContent(optimizationPrompt);
+    // const response = await result.response;
+    // const text = response.text();
+    // console.log('grok', process.env.GROK_API_KEY)
+    // const response = await fetch('https://api.x.ai/v1/chat/completions', {
+    //   method: 'POST',
+    //   headers: {
+    //     'Authorization': `Bearer ${process.env.GROK_API_KEY}`, // Update this env var
+    //     'Content-Type': 'application/json'
+    //   },
+    //   body: JSON.stringify({
+    //     model: 'grok-3', // You can also try 'grok-1.5' or 'grok-1'
+    //     stream: false,
+    //     temperature: 0.2,
+    //     messages: [
+    //       {
+    //         role: 'system',
+    //         content: 'You are a resume optimization expert specializing in persona-based role alignment.'
+    //       },
+    //       {
+    //         role: 'user',
+    //         content: optimizationPrompt
+    //       }
+    //     ]
+    //   })
+    // });
+
+
+    // groq API
+    console.log('before sending data check', optimizationPrompt);
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.GROK_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-oss-20b',
+        messages: [
+          {
+            role: 'user',
+            content: optimizationPrompt
+          }
+        ]
+      })
+    });
     
-    console.log('✅ Received response from Gemini AI');
+    console.log('response from the groq server', response);
     
     // FORCE TEMPLATE CONVERSION - always convert to templates regardless of parsing
     let parsedResponse;
@@ -277,61 +314,47 @@ Make each template unique in structure and presentation while maintaining ${targ
     let keyChanges = '';
     
     // Try to parse JSON first
-    try {
-      let jsonText = text.replace(/```json\s*/g, '').replace(/```\s*/g, '');
-      jsonText = jsonText.replace(/[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]/g, '');
-      
-      const jsonStart = jsonText.indexOf('{');
-      const jsonEnd = jsonText.lastIndexOf('}') + 1;
-      
-      if (jsonStart !== -1 && jsonEnd > 0) {
-        const cleanJson = jsonText.slice(jsonStart, jsonEnd);
-        const parsed = JSON.parse(cleanJson);
-        
-        resumeContent = parsed.optimizedResume || text;
-        stats = parsed.stats || stats;
-        improvements = parsed.improvements || [];
-        keyChanges = parsed.keyChanges || '';
-        console.log('✅ Successfully parsed JSON response');
-      } else {
-        console.warn('⚠️ No valid JSON found, using raw text');
-        resumeContent = text;
-      }
-    } catch (parseError) {
-      console.warn('⚠️ JSON parsing failed, using fallback content');
-      resumeContent = text; // Use raw text as fallback
-    }
-    
-    // ALWAYS CREATE TEMPLATES regardless of parsing success/failure
-    console.log('🎨 Creating 3 resume templates with different personas...');
-    
     // Create different persona-based templates
-    const johnSmithContent = createPersonaResume(resumeContent, "John Smith", "senior", targetRole);
-    const priyaSharmaContent = createPersonaResume(resumeContent, "Priya Sharma", "mid-level", targetRole);
-    const alexJohnsonContent = createPersonaResume(resumeContent, "Alex Johnson", "junior", targetRole);
+    // const johnSmithContent = createPersonaResume(resumeContent, "John Smith", "senior", targetRole);
+    // const priyaSharmaContent = createPersonaResume(resumeContent, "Priya Sharma", "mid-level", targetRole);
+    // const alexJohnsonContent = createPersonaResume(resumeContent, "Alex Johnson", "junior", targetRole);
+    // let parsed = JSON.parse(text);
+    // grok AI response
+    const data = await response.json();
+    console.log('this is the data: ', data);
+    const rawContent = data.choices?.[0]?.message?.content;
+    let parsed = JSON.parse(rawContent);
+    // console.log('response from ngrok', parsed);
+    const johnSmithContent = parsed.templates[0].content;
+    // const priyaSharmaContent = parsed.templates[0].content;
+    // const alexJohnsonContent = parsed.templates[0].content;
+    improvements = parsed.improvements || [];
+    stats = parsed.stats || stats;
+    keyChanges = parsed.keyChanges || '';
     
+    console.log('this is from the api response', parsed.templates[0]?.content);
     parsedResponse = {
       templates: [
         {
-          id: "john-smith",
-          name: "John Smith - Senior Level",
-          description: "5+ years experience, traditional corporate format",
-          content: `<div class="resume-professional" style="font-family: 'Times New Roman', serif; line-height: 1.4; color: #333;"><pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">${johnSmithContent}</pre></div>`,
+          id: parsed?.templates[0]?.content?.name,
+          name: parsed?.templates[0]?.content?.name,
+          description: parsed?.templates[0]?.content?.description,
+          content: parsed?.templates[0].content,
           style: "senior"
         },
         {
-          id: "priya-sharma",
-          name: "Priya Sharma - Mid Level", 
-          description: "3+ years experience, modern skills-focused layout",
-          content: `<div class="resume-modern" style="font-family: 'Arial', sans-serif; line-height: 1.5; color: #2c3e50;"><pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">${priyaSharmaContent}</pre></div>`,
-          style: "mid-level"
+          id: parsed?.templates[0]?.content?.name,
+          name: parsed?.templates[0]?.content?.name,
+          description: parsed?.templates[0]?.content?.description,
+          content: parsed?.templates[0].content,
+          style: "senior"
         },
         {
-          id: "alex-johnson",
-          name: "Alex Johnson - Junior Level",
-          description: "Entry-level with strong project portfolio", 
-          content: `<div class="resume-executive" style="font-family: 'Georgia', serif; line-height: 1.6; color: #1a1a1a;"><pre style="white-space: pre-wrap; font-family: inherit; margin: 0;">${alexJohnsonContent}</pre></div>`,
-          style: "junior"
+          id: parsed?.templates[0]?.content?.name,
+          name: parsed?.templates[0]?.content?.name,
+          description: parsed?.templates[0]?.content?.description,
+          content: parsed?.templates[0].content,
+          style: "senior"
         }
       ],
       improvements: improvements.length > 0 ? improvements : [

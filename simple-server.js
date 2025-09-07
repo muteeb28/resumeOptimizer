@@ -72,7 +72,9 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
     console.log(`Processing: ${file.originalname} for ${targetRole}`);
     
     // Extract text
-    const resumeText = await extractTextFromFile(file.path, file.mimetype);
+    // const resumeText = await extractTextFromFile(file.path, file.mimetype);
+    console.log9('askldfjaskl;dfja;sdf', targetRole)
+    const resumeText = targetRole; // TEMPORARY HARDCODED FOR TESTING
     
     if (!resumeText?.trim()) {
       return res.status(400).json({ success: false, error: 'Could not extract text from file' });

@@ -12,7 +12,7 @@ import fs from 'fs';
 
 // Import our services AFTER dotenv is configured
 import { optimizeResume } from './services/resumeOptimizer.js';
-import { extractTextFromFile } from './services/fileProcessor.js';
+import { exportTextFromPdfInRedableFormat, extractTextFromFile } from './services/fileProcessor.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -84,7 +84,7 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
   process.stdout.write(`File: ${req.file ? req.file.originalname : 'No file'}\n`);
   
   try {
-    const { targetRole } = req.body;
+    const { targetRole, fileData } = req.body;
     const file = req.file;
 
     // Validation
@@ -106,7 +106,9 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
     console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
 
     // Extract text from uploaded file
-    const resumeText = await extractTextFromFile(file.path, file.mimetype);
+    // const resumeText = await extractTextFromFile(file.path, file.mimetype);
+    // const resumeText = await exportTextFromPdfInRedableFormat(file.path);
+    const resumeText = targetRole; // TEMPORARY HARDCODED FOR TESTING
     
     if (!resumeText || resumeText.trim().length === 0) {
       return res.status(400).json({
@@ -119,7 +121,6 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
 
     // Optimize resume using Gemini AI
     const optimizationResult = await optimizeResume(resumeText, targetRole);
-
     // Clean up uploaded file
     try {
       fs.unlinkSync(file.path);

@@ -1,6 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { optimizeResume, getTargetRoles, validateResumeFile, formatFileSize } from '../services/api';
 import type { TargetRole, OptimizationResult, ResumeTemplate } from '../services/api';
+import html2pdf from 'html2pdf.js';
+import Resume from '../components/Resume';
+import { PDFDownloadLink } from '@react-pdf/renderer';
+import ResumePDF, {ResumePDFTemplate2} from '../components/ResumePDF';
+import ResumeTemplate2 from '../components/ResumeTemplate2';
+import * as pdfjsLib from 'pdfjs-dist/build/pdf';
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.js`;
+
+export async function extractTextFromPDF(file: File): Promise<string> {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+  let text = '';
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    const pageText = content.items.map(item => (item as any).str).join(' ');
+    text += pageText + '\n';
+  }
+  return text;
+}
+
+const getToBeDownloadedPdfFormat = (state: number, data: any) : any => {
+  if (state === 0) return <ResumePDF data={data} />
+  if (state === 1) return <ResumePDFTemplate2 data={data} />
+  if (state === 2) return <ResumePDF data={data} />
+}
 
 interface UploadedFile {
   file: File;
@@ -15,10 +42,12 @@ export default function ResumeOptimizer() {
   const [selectedRole, setSelectedRole] = useState('');
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResult | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState<ResumeTemplate | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<any | null>(null);
   const [targetRoles, setTargetRoles] = useState<TargetRole[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [activeTemplate, setActiveTemplate] = useState<number>(0);
+  const [fileData, setFileData] = useState('');
 
   // Load target roles on component mount
   useEffect(() => {
@@ -34,8 +63,13 @@ export default function ResumeOptimizer() {
     loadTargetRoles();
   }, []);
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+
+    const data = await extractTextFromPDF(file as File);
+    console.log(data);
+    setFileData(data);
+
     if (file) {
       setUploadError(null);
       
@@ -57,7 +91,7 @@ export default function ResumeOptimizer() {
   };
 
   const handleOptimize = async () => {
-    if (!uploadedFile || !selectedRole) return;
+    if (!fileData || !selectedRole) return;
     
     setIsOptimizing(true);
     setStep(3);
@@ -65,8 +99,7 @@ export default function ResumeOptimizer() {
     
     try {
       console.log('🚀 Starting resume optimization...');
-      const result = await optimizeResume(uploadedFile.file, selectedRole);
-      
+      const result = await optimizeResume((uploadedFile as any).file, fileData, selectedRole);
       console.log('📦 Optimization result:', result);
       console.log('📋 Templates received:', result?.data?.templates?.length || 'NONE');
       
@@ -92,6 +125,41 @@ export default function ResumeOptimizer() {
     setError(null);
     setUploadError(null);
   };
+
+  // Function to download the resume as a PDF
+  // const handleDownloadPdf = () => {
+  //   const doc = new jsPDF();
+
+  //   // Convert the rendered HTML content to a PDF using `html()` method
+  //   doc.html((document as any).querySelector('.resume-content'), {
+  //     callback: function (doc) {
+  //       // Save the PDF with the name of the resume
+  //       doc.save(`${'testing'}-resume.pdf`);
+  //     },
+  //     margin: [20, 20, 20, 20], // Adjust margins if needed
+  //     x: 10,  // Horizontal offset
+  //     y: 10,  // Vertical offset
+  //     html2canvas: {
+  //       scale: 0.3, // Higher scale = better quality (for high-res content)
+  //     },
+  //   });
+  // };
+
+  const handleDownloadPdf = () => {
+    if (!selectedTemplate) return;
+
+    const element = document.getElementById('resume-content');
+    console.log('optimized parsed content: ', JSON.parse(selectedTemplate.content));
+    const opt = {
+      margin:       0.5,
+      fileName: `${'optimized-resume'}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2 },
+      jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+    };
+
+    html2pdf().set(opt).from(element!).save();
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-teal-50">
@@ -132,7 +200,7 @@ export default function ResumeOptimizer() {
       </div>
 
       {/* Main Content */}
-      <main className="container mx-auto px-6 py-12 max-w-4xl">
+      <main className="container mx-auto px-6 py-12 max-w-8xl">
         {step === 1 && (
           <div className="text-center">
             <div className="mb-8">
@@ -305,7 +373,7 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 4 && !selectedTemplate && optimizationResult?.data?.templates && (
-          <div className="max-w-6xl mx-auto">
+          <div className="max-w-8xl mx-auto">
             <div className="text-center mb-8">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -321,23 +389,29 @@ export default function ResumeOptimizer() {
 
             {/* Template Selection */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-              {optimizationResult?.data?.templates?.map((template) => (
-                <div key={template.id} className="bg-white rounded-lg border border-gray-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer" onClick={() => setSelectedTemplate(template)}>
-                  <div className="p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">{template.name}</h3>
+              {optimizationResult?.data?.templates?.map((template, i) => (
+                <div
+                  key={template.id}
+                  className="bg-white rounded-lg border border-gray-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+                  onClick={() => setSelectedTemplate(template)}
+                >
+                  <div className="p-4">
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                      {template.name}
+                    </h3>
                     <p className="text-gray-600 text-sm mb-4">{template.description}</p>
-                    
+
                     {/* Template Preview */}
-                    <div className="bg-gray-50 rounded-lg p-4 h-48 overflow-hidden relative">
-                      <div className="text-xs text-gray-500 leading-relaxed" 
-                           dangerouslySetInnerHTML={{ 
-                             __html: template.content.substring(0, 300) + '...'
-                           }} 
-                      />
+                    <div className="bg-gray-50 rounded-lg p-0 h-full relative">
+                      <div className="text-xs text-gray-500 leading-relaxed h-full">
+                        { i === 0 && (<Resume data={template.content} />)}
+                        { i === 1 && (<ResumeTemplate2 data={template.content} />)}
+                        { i === 2 && (<Resume data={template.content} />)}
+                      </div>
                       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-gray-50"></div>
                     </div>
-                    
-                    <button className="mt-4 w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200">
+
+                    <button data-id={i} onClick={()=> setActiveTemplate(i)} className="mt-4 w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200">
                       Choose This Template
                     </button>
                   </div>
@@ -365,7 +439,7 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 4 && !selectedTemplate && !optimizationResult?.data?.templates && (
-          <div className="max-w-4xl mx-auto text-center">
+          <div className="max-w-8xl mx-auto text-center">
             <h2 className="text-2xl font-bold text-red-600 mb-4">Debug: Templates Not Found</h2>
             <div className="bg-gray-100 p-6 rounded-lg text-left">
               <pre className="text-sm overflow-auto">
@@ -376,7 +450,7 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 4 && selectedTemplate && (
-          <div className="max-w-6xl mx-auto">
+          <div className="max-width-8xl mx-auto">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-2xl font-bold text-gray-900">Your Optimized Resume</h2>
@@ -390,33 +464,32 @@ export default function ResumeOptimizer() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-12 gap-8 align-center">
               {/* Selected Resume Template */}
-              <div className="lg:col-span-2">
+              <div className="lg:col-start-2 lg:col-span-7">
                 <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
                   <div className="p-6 border-b border-gray-200">
                     <h3 className="text-lg font-semibold text-gray-900">{selectedTemplate.name}</h3>
                     <p className="text-sm text-gray-600">{selectedTemplate.description}</p>
                   </div>
                   <div className="p-6">
-                    <div className="bg-white rounded-lg border p-6 max-h-96 overflow-y-auto">
-                      <div className="resume-content" 
-                           dangerouslySetInnerHTML={{ 
-                             __html: selectedTemplate.content 
-                           }} 
-                      />
+                    <div className="bg-white rounded-lg p-6">
+                      <div id='resume-content' className="resume-content" />
+                        { activeTemplate === 0 && (<Resume data={selectedTemplate.content} />)}
+                        { activeTemplate === 1 && (<ResumeTemplate2 data={selectedTemplate.content} />)}
+                        { activeTemplate === 2 && (<Resume data={selectedTemplate.content} />)}
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Actions & Stats */}
-              <div className="space-y-6">
+              <div className="space-y-6 col-span-3">
                 {/* Download Actions */}
                 <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">Download Resume</h3>
                   <div className="space-y-3">
-                    <button className="w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white px-4 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2 transition-all duration-200">
+                    <button onClick={handleDownloadPdf} className="w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white px-4 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2 transition-all duration-200">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                       </svg>
@@ -430,6 +503,22 @@ export default function ResumeOptimizer() {
                     </button>
                   </div>
                 </div>
+
+                      <PDFDownloadLink
+                        document={getToBeDownloadedPdfFormat(activeTemplate, selectedTemplate.content)}
+                        fileName="resume.pdf"
+                        style={{
+                          textDecoration: 'none',
+                          padding: '10px 20px',
+                          color: '#fff',
+                          backgroundColor: '#007bff',
+                          borderRadius: 4,
+                        }}
+                      >
+                        {({ blob, url, loading }) =>
+                          loading ? 'Loading document...' : 'Download Resume'
+                        }
+                      </PDFDownloadLink>
 
                 {/* Optimization Stats */}
                 <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
@@ -494,3 +583,58 @@ export default function ResumeOptimizer() {
     </div>
   );
 }
+
+// const downloadPDF = (resumeData: any) => {
+//   const doc = new jsPDF();
+//   console.log('this is a resume data: ', resumeData);
+//   // Title (Name & Contact Info)
+//   doc.setFontSize(20);
+//   doc.text(resumeData.name, 20, 20);
+//   doc.setFontSize(12);
+//   doc.text(`${resumeData.email} | ${resumeData.phone} | ${resumeData.location}`, 20, 30);
+  
+//   // Professional Summary Section
+//   doc.setFontSize(14);
+//   doc.text('Summary', 20, 40);
+//   doc.setFontSize(12);
+//   doc.text(resumeData.summary, 20, 50);
+//   doc.setLineWidth(0.5);
+//   doc.line(20, 60, 190, 60); // Horizontal line below the section
+  
+//   // Experience Section
+//   doc.setFontSize(14);
+//   doc.text('Experience', 20, 70);
+//   doc.setFontSize(12);
+  
+//   resumeData.experience.forEach((job: any, index: any) => {
+//     doc.text(`${job.position} at ${job.company} (${job.duration})`, 20, 80 + index * 20);
+//     job.responsibilities.forEach((responsibility: any, idx: any) => {
+//       doc.text(`- ${responsibility}`, 20, 90 + idx * 10 + index * 20);
+//     });
+//   });
+//   doc.setLineWidth(0.5);
+//   doc.line(20, 100 + resumeData.experience.length * 20, 190, 100 + resumeData.experience.length * 20); // Horizontal line
+  
+//   // Education Section
+//   doc.setFontSize(14);
+//   doc.text('Education', 20, 110 + resumeData.experience.length * 20);
+//   doc.setFontSize(12);
+  
+//   resumeData.education.forEach((edu: any, index: any) => {
+//     doc.text(`${edu.degree} in ${edu.field} from ${edu.institution} (${edu.year})`, 20, 120 + index * 10 + resumeData.experience.length * 20);
+//   });
+//   doc.setLineWidth(0.5);
+//   doc.line(20, 130 + resumeData.education.length * 10 + resumeData.experience.length * 20, 190, 130 + resumeData.education.length * 10 + resumeData.experience.length * 20); // Horizontal line
+  
+//   // Skills Section
+//   doc.setFontSize(14);
+//   doc.text('Skills', 20, 140 + resumeData.education.length * 10 + resumeData.experience.length * 20);
+//   doc.setFontSize(12);
+//   const skillsText = resumeData.skills.join(', ');
+//   doc.text(skillsText, 20, 150 + resumeData.education.length * 10 + resumeData.experience.length * 20);
+//   doc.setLineWidth(0.5);
+//   doc.line(20, 160 + resumeData.education.length * 10 + resumeData.experience.length * 20, 190, 160 + resumeData.education.length * 10 + resumeData.experience.length * 20); // Horizontal line
+  
+//   // Save the PDF
+//   doc.save(`${resumeData.name}-resume.pdf`);
+// };

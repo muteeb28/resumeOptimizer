@@ -40,15 +40,16 @@ export interface ApiError extends Error {
 /**
  * Optimize resume using the backend API
  */
-export async function optimizeResume(file: File, targetRole: string): Promise<OptimizationResult> {
+export async function optimizeResume(file: File, fileData: string,  targetRole: string): Promise<OptimizationResult> {
   try {
     const formData = new FormData();
     formData.append('resume', file);
     formData.append('targetRole', targetRole);
+    formData.append('fileData', fileData);
 
     console.log(`🚀 Sending optimization request for role: ${targetRole}`);
     console.log(`📁 File: ${file.name}, Size: ${(file.size / 1024 / 1024).toFixed(2)}MB`);
-
+    console.log('this is file data', fileData);
     const response = await fetch(`${API_BASE_URL}/optimize-resume`, {
       method: 'POST',
       body: formData,

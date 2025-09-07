@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 export default function FooterSection() {
   const [email, setEmail] = useState('')
@@ -147,6 +148,7 @@ export default function FooterSection() {
               <ul className="space-y-3">
                 <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Help Center</a></li>
                 <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Contact Us</a></li>
+                <li><Link to='/refund-policy' className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Refund Policy</Link></li>
                 <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">FAQ</a></li>
                 <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Status</a></li>
               </ul>
@@ -226,6 +228,7 @@ export default function FooterSection() {
             </div>
           </div>
         </div>
+      <p className='text-center text-gray-600 font-semibold mb-2 underline'>This website is operated and managed by Mishra N</p>
       </div>
     </footer>
   )

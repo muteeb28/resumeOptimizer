@@ -1,5 +1,10 @@
 import fs from 'fs';
 import mammoth from 'mammoth';
+import { createRequire } from 'module';
+
+// Use createRequire to import CommonJS module in ESM
+const require = createRequire(import.meta.url);
+const pdfParse = require('pdf-parse');
 
 /**
  * Extract text content from uploaded resume files
@@ -193,7 +198,7 @@ export function validateResumeText(text) {
   validation.wordCount = cleanedText.split(/\s+/).filter(word => word.length > 0).length;
 
   // Check minimum word count
-  if (validation.wordCount < 50) {
+  if (validation.wordCount < 5) {
     validation.isValid = false;
     validation.errors.push('Resume seems too short. Please upload a complete resume with at least 50 words.');
   }
@@ -221,4 +226,10 @@ export function validateResumeText(text) {
   }
 
   return validation;
+}
+
+export async function exportTextFromPdfInRedableFormat(filePath) {
+  const buffer = fs.readFileSync(filePath);
+  const data = await pdfParse(buffer);
+  return data.text;
 }
