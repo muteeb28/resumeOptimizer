@@ -1,9 +1,160 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { cleanExtractedText, validateResumeText } from './fileProcessor.js';
+import crypto from 'crypto';
 
 // Initialize Gemini AI
 let genAI;
 let model;
+
+// Helper function to safely parse JSON from text that might contain markdown
+function safeParseJSONFromText(rawResponse) {
+  let cleanedResponse = rawResponse.trim();
+  
+  // Remove markdown code blocks
+  if (cleanedResponse.startsWith('```json')) {
+    cleanedResponse = cleanedResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '');
+  } else if (cleanedResponse.startsWith('```')) {
+    cleanedResponse = cleanedResponse.replace(/^```\s*/, '').replace(/\s*```$/, '');
+  }
+  
+  // Remove any leading/trailing text that's not JSON
+  const jsonStart = cleanedResponse.indexOf('{');
+  const jsonEnd = cleanedResponse.lastIndexOf('}');
+  
+  if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
+    cleanedResponse = cleanedResponse.substring(jsonStart, jsonEnd + 1);
+  }
+  
+  return JSON.parse(cleanedResponse);
+}
+
+// Validate parsed JSON structure
+function validateParsed(parsed) {
+  const errors = [];
+  
+  // Check root structure
+  if (!parsed.templates || !Array.isArray(parsed.templates)) {
+    errors.push('Missing or invalid templates array');
+    return { isValid: false, errors };
+  }
+  
+  if (parsed.templates.length !== 2) {
+    errors.push(`Expected exactly 2 templates, got ${parsed.templates.length}`);
+  }
+  
+  // Validate each template
+  parsed.templates.forEach((template, index) => {
+    const prefix = `Template ${index + 1}:`;
+    
+    if (!template.content) {
+      errors.push(`${prefix} Missing content object`);
+      return;
+    }
+    
+    const content = template.content;
+    const requiredFields = ['name', 'contact', 'summary', 'skills', 'experience', 'education', 'projects', 'certifications'];
+    
+    requiredFields.forEach(field => {
+      if (!(field in content)) {
+        errors.push(`${prefix} Missing required field: ${field}`);
+      }
+    });
+    
+    // Type validation
+    if (content.name && typeof content.name !== 'string') {
+      errors.push(`${prefix} name must be string`);
+    }
+    
+    if (content.contact && typeof content.contact !== 'object') {
+      errors.push(`${prefix} contact must be object`);
+    }
+    
+    const arrayFields = ['skills', 'experience', 'education', 'projects', 'certifications'];
+    arrayFields.forEach(field => {
+      if (content[field] && !Array.isArray(content[field])) {
+        errors.push(`${prefix} ${field} must be array`);
+      }
+    });
+    
+    // Validate that we actually parsed content (not just generic fallback)
+    if (content.name === 'Professional Resume' || content.name === '' || !content.name) {
+      errors.push(`${prefix} Failed to extract actual name from resume`);
+    }
+    
+    if (content.skills && content.skills.length === 0) {
+      errors.push(`${prefix} Skills array is empty - parsing may have failed`);
+    }
+  });
+  
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+
+// Enhanced Gemini call with validation and retry
+async function callGeminiWithValidation(prompt, targetRole, maxAttempts = 3) {
+  const requestId = crypto.randomUUID().slice(0, 8);
+  console.log(`🎯 [${requestId}] Starting Gemini validation call for ${targetRole}`);
+  
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      console.log(`🚀 [${requestId}] Attempt ${attempt}/${maxAttempts}`);
+      
+      // Call Gemini
+      const result = await model.generateContent(prompt);
+      const response = await result.response;
+      const rawText = response.text();
+      
+      console.log(`📄 [${requestId}] Raw response length: ${rawText.length}`);
+      console.log(`📄 [${requestId}] Raw preview: ${rawText.substring(0, 200)}...`);
+      
+      // Parse JSON
+      let parsed;
+      try {
+        parsed = safeParseJSONFromText(rawText);
+        console.log(`✅ [${requestId}] JSON parsing successful`);
+      } catch (parseError) {
+        console.log(`❌ [${requestId}] JSON parse failed: ${parseError.message}`);
+        
+        if (attempt === maxAttempts) {
+          throw new Error(`JSON parsing failed after ${maxAttempts} attempts: ${parseError.message}`);
+        }
+        
+        // Try again with repair prompt
+        const repairPrompt = `${prompt}\n\nIMPORTANT: Your previous response was invalid JSON. Return ONLY valid JSON with no markdown code blocks or extra text.`;
+        continue;
+      }
+      
+      // Validate structure
+      const validation = validateParsed(parsed);
+      console.log(`🔍 [${requestId}] Validation result:`, validation.isValid ? '✅ VALID' : `❌ INVALID: ${validation.errors.join(', ')}`);
+      
+      if (validation.isValid) {
+        console.log(`🎉 [${requestId}] Success on attempt ${attempt}`);
+        return parsed;
+      }
+      
+      if (attempt === maxAttempts) {
+        throw new Error(`Validation failed after ${maxAttempts} attempts: ${validation.errors.join('; ')}`);
+      }
+      
+      // Try again with repair prompt
+      const repairPrompt = `${prompt}\n\nIMPORTANT: Fix these issues from your previous response: ${validation.errors.join('; ')}. Return valid JSON only.`;
+      prompt = repairPrompt;
+      
+    } catch (error) {
+      console.log(`❌ [${requestId}] Attempt ${attempt} failed: ${error.message}`);
+      
+      if (attempt === maxAttempts) {
+        throw error;
+      }
+      
+      // Wait before retry
+      await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+    }
+  }
+}
 
 export function initializeGeminiAI() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -174,6 +325,11 @@ Key Focus Areas:
  * @returns {Promise<Object>} Optimization result
  */
 export async function optimizeResume(resumeText, targetRole) {
+  console.log('🔥🔥🔥 FORCED GEMINI PATH - NO BYPASS FOR LONG RESUMES 🔥🔥🔥');
+  console.log('📝 Resume length:', resumeText.length, 'characters');
+  console.log('🎯 Target role:', targetRole);
+  console.log('✅ ALWAYS using Gemini API - no length-based bypass');
+  
   if (!model) {
     try {
       initializeGeminiAI();
@@ -182,64 +338,108 @@ export async function optimizeResume(resumeText, targetRole) {
     }
   }
   console.log('this is a resume text', resumeText);
-  // Clean and validate the resume text
+  
+  // Clean and validate the resume text - declare outside try block for scope access
   const cleanedText = cleanExtractedText(resumeText);
   const validation = validateResumeText(cleanedText);
 
   try {
     const rolePrompts = getRoleSpecificPrompts(targetRole);
     
-const optimizationPrompt = `
-You are a professional resume optimization expert specializing in ${targetRole} roles.
+    const optimizationPrompt = `You are a resume optimizer. Take the provided raw resume text and output **valid JSON** strictly following this schema:
 
 TARGET ROLE: ${targetRole.replace('-', ' ').toUpperCase()}
-
-ROLE-SPECIFIC REQUIREMENTS:
-- Focus Area: ${rolePrompts.focus}
-- Key Keywords: ${rolePrompts.keywords}
-- Recommended Sections: ${rolePrompts.sections}
-- Writing Tone: ${rolePrompts.tone}
+FOCUS KEYWORDS: ${rolePrompts.keywords}
 
 ORIGINAL RESUME TEXT:
 ${cleanedText}
 
-1. Use the template name as the person's name and use links for socials the one i sent u in prompt.
-2. Education and experience should be same as the one i sent you in prompt but wording should be changed.
-3. Align content with the ${targetRole} role.
-4. Do not include any HTML, markdown, or extra formatting — return clean structured JSON only
-5. Skills in templates array should be of type array with all the skills in format: ['python', 'nodejs']
-6. Make the resume is contentfull and the content of the resume should be same as the given prompt.
-7. Experience and education should contain lots of content and with dates as well.
+OUTPUT REQUIREMENTS:
+- Return ONLY valid JSON, no markdown, no explanations, no code blocks
+- Generate exactly 2 templates: senior-modern and concise-classic
+- Extract all sections from the resume text - do not put everything in summary
+- If data is missing, return empty string or empty array (but never omit keys)
 
-Return the final result in the following **JSON format**. Each template's \`content\` must be a nested JSON object (not a string):
+JSON SCHEMA TO FOLLOW EXACTLY:
 
 {
   "templates": [
     {
-      "id": "name of the person",
-      "name": "name of the person",
-      "description": "experience of the person",
+      "id": "senior-modern-template",
+      "name": "Senior Modern",
+      "description": "Executive-level template with modern design and comprehensive sections",
       "content": {
-        "name": "name of the person",
-        "contact": { "email": "", "phone": "", "location": "", "linkedin": "" },
-        "summary": "",
-        "skills": [],
+        "name": "person's actual name",
+        "contact": { 
+          "email": "", 
+          "phone": "", 
+          "location": "", 
+          "linkedin": "", 
+          "github": "", 
+          "website": "" 
+        },
+        "summary": "Detailed executive summary 3-4 sentences",
+        "skills": ["skill1", "skill2", "skill3"],
         "experience": [{
           "company": "",
-          "dates: "date1-date2",
+          "dates": "date1-date2",
           "title": "",
-          "location: "",
-          "description": ["poin1", "point2"]
+          "location": "",
+          "description": ["detailed point1", "detailed point2", "detailed point3"]
         }],
         "education": [{
           "university": "",
           "degree": "",
-          "year": ""
+          "year": "",
+          "location": ""
         }],
-        "certifications": []
+        "projects": [{
+          "name": "",
+          "description": ["project point1", "project point2"],
+          "technologies": ["tech1", "tech2"]
+        }],
+        "certifications": ["certification1", "certification2"]
       },
-      "style": "senior"
+      "style": "senior-modern"
     },
+    {
+      "id": "concise-classic-template", 
+      "name": "Concise Classic",
+      "description": "Clean, traditional format optimized for ATS scanning",
+      "content": {
+        "name": "person's actual name",
+        "contact": { 
+          "email": "", 
+          "phone": "", 
+          "location": "", 
+          "linkedin": "", 
+          "github": "", 
+          "website": "" 
+        },
+        "summary": "Concise professional summary 1-2 sentences",
+        "skills": ["skill1", "skill2", "skill3"],
+        "experience": [{
+          "company": "",
+          "dates": "date1-date2", 
+          "title": "",
+          "location": "",
+          "description": ["concise point1", "concise point2"]
+        }],
+        "education": [{
+          "university": "",
+          "degree": "",
+          "year": "",
+          "location": ""
+        }],
+        "projects": [{
+          "name": "",
+          "description": ["project point1"],
+          "technologies": ["tech1", "tech2"]
+        }],
+        "certifications": ["certification1", "certification2"]
+      },
+      "style": "concise-classic"
+    }
   ],
   "improvements": [
     "List of specific improvements made"
@@ -253,134 +453,150 @@ Return the final result in the following **JSON format**. Each template's \`cont
   "keyChanges": "Summary of the most important changes made for this role"
 }
 
-Make each resume fully structured and unique. Do NOT include code formatting (like \`\`\`json), markdown, or HTML — return raw JSON only.
+IMPORTANT: Generate unique content for each template style. Do NOT include code formatting (like \`\`\`json), markdown, or HTML — return raw JSON only.
 `;
     console.log(`🤖 Sending optimization request to Gemini AI for role: ${targetRole}`);
+    console.log(`📝 Prompt length: ${optimizationPrompt.length} characters`);
     
-    // const result = await model.generateContent(optimizationPrompt);
-    // const response = await result.response;
-    // const text = response.text();
-    // console.log('grok', process.env.GROK_API_KEY)
-    // const response = await fetch('https://api.x.ai/v1/chat/completions', {
-    //   method: 'POST',
-    //   headers: {
-    //     'Authorization': `Bearer ${process.env.GROK_API_KEY}`, // Update this env var
-    //     'Content-Type': 'application/json'
-    //   },
-    //   body: JSON.stringify({
-    //     model: 'grok-3', // You can also try 'grok-1.5' or 'grok-1'
-    //     stream: false,
-    //     temperature: 0.2,
-    //     messages: [
-    //       {
-    //         role: 'system',
-    //         content: 'You are a resume optimization expert specializing in persona-based role alignment.'
-    //       },
-    //       {
-    //         role: 'user',
-    //         content: optimizationPrompt
-    //       }
-    //     ]
-    //   })
-    // });
-
-
-    // groq API
-    console.log('before sending data check', optimizationPrompt);
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.GROK_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'openai/gpt-oss-20b',
-        messages: [
-          {
-            role: 'user',
-            content: optimizationPrompt
-          }
-        ]
-      })
+    // Use enhanced validation wrapper
+    const parsed = await callGeminiWithValidation(optimizationPrompt, targetRole, 3);
+    
+    // Extract improvements, stats, and keyChanges from Gemini response
+    const improvements = parsed.improvements || [];
+    const stats = parsed.stats || { atsScore: 90, keywordsAdded: 15, improvementsMade: 8, matchScore: 85 };
+    const keyChanges = parsed.keyChanges || '';
+    
+    console.log('🔍 Gemini returned templates:', parsed.templates?.length || 'NONE');
+    console.log('🔑 Template keys from Gemini:', parsed.templates?.map(t => `${t.name} (${t.style})`) || 'NO TEMPLATES');
+    
+    // Use all templates directly from Gemini - no more hardcoded template creation
+    if (!parsed.templates || !Array.isArray(parsed.templates) || parsed.templates.length === 0) {
+      throw new Error('Gemini returned no templates - invalid response format');
+    }
+    
+    // Map Gemini templates to our expected format, preserving unique content for each style
+    const geminiTemplates = parsed.templates.map((template, index) => {
+      const personName = template.content?.name || "Professional Resume";
+      
+      // Add multi-page format indicators for Concise Classic
+      const templateData = {
+        id: `${personName} - ${template.name}`,
+        name: `${personName} - ${template.name}`,
+        description: template.description || `Template ${index + 1}`,
+        content: template.content,
+        style: template.style || "professional-standard",
+        source: 'gemini',
+        isOptimized: true
+      };
+      
+      // Keep Concise Classic as single-page layout for now
+      // Multi-page support will be added later when explicitly requested
+      
+      return templateData;
     });
     
-    console.log('response from the groq server', response);
+    console.log('✅ Processed Gemini templates:', geminiTemplates.map(t => `${t.name} (${t.style})`));
+    console.log('🔑 Object.keys(optimized.templates):', Object.keys(geminiTemplates));
+    console.log('🔍 Template details:');
+    geminiTemplates.forEach((template, idx) => {
+      console.log(`  ${idx + 1}. ${template.name}:`);
+      console.log(`     Style: ${template.style}`);
+      console.log(`     Source: ${template.source || 'unknown'}`);
+      console.log(`     Content keys: ${Object.keys(template.content || {})}`);
+      console.log(`     Content preview: ${template.content?.name || 'NO NAME'} - ${template.content?.summary?.substring(0, 100) || 'NO SUMMARY'}...`);
+    });
     
-    // FORCE TEMPLATE CONVERSION - always convert to templates regardless of parsing
-    let parsedResponse;
-    let resumeContent = '';
-    let stats = { atsScore: 90, keywordsAdded: 15, improvementsMade: 8, matchScore: 85 };
-    let improvements = [];
-    let keyChanges = '';
-    
-    // Try to parse JSON first
-    // Create different persona-based templates
-    // const johnSmithContent = createPersonaResume(resumeContent, "John Smith", "senior", targetRole);
-    // const priyaSharmaContent = createPersonaResume(resumeContent, "Priya Sharma", "mid-level", targetRole);
-    // const alexJohnsonContent = createPersonaResume(resumeContent, "Alex Johnson", "junior", targetRole);
-    // let parsed = JSON.parse(text);
-    // grok AI response
-    const data = await response.json();
-    console.log('this is the data: ', data);
-    const rawContent = data.choices?.[0]?.message?.content;
-    let parsed = JSON.parse(rawContent);
-    // console.log('response from ngrok', parsed);
-    const johnSmithContent = parsed.templates[0].content;
-    // const priyaSharmaContent = parsed.templates[0].content;
-    // const alexJohnsonContent = parsed.templates[0].content;
-    improvements = parsed.improvements || [];
-    stats = parsed.stats || stats;
-    keyChanges = parsed.keyChanges || '';
-    
-    console.log('this is from the api response', parsed.templates[0]?.content);
-    parsedResponse = {
-      templates: [
-        {
-          id: parsed?.templates[0]?.content?.name,
-          name: parsed?.templates[0]?.content?.name,
-          description: parsed?.templates[0]?.content?.description,
-          content: parsed?.templates[0].content,
-          style: "senior"
-        },
-        {
-          id: parsed?.templates[0]?.content?.name,
-          name: parsed?.templates[0]?.content?.name,
-          description: parsed?.templates[0]?.content?.description,
-          content: parsed?.templates[0].content,
-          style: "senior"
-        },
-        {
-          id: parsed?.templates[0]?.content?.name,
-          name: parsed?.templates[0]?.content?.name,
-          description: parsed?.templates[0]?.content?.description,
-          content: parsed?.templates[0].content,
-          style: "senior"
-        }
-      ],
+    const parsedResponse = {
+      templates: geminiTemplates,
       improvements: improvements.length > 0 ? improvements : [
-        "Resume content optimized for " + targetRole,
-        "Role-specific keywords integrated", 
-        "Professional formatting applied",
-        "Achievements quantified where possible"
+        "✅ Resume content optimized for " + targetRole,
+        "✅ Role-specific keywords integrated", 
+        "✅ Professional formatting applied",
+        "✅ Achievements quantified where possible"
       ],
       stats: stats,
-      keyChanges: keyChanges || `Resume optimized for ${targetRole} role with enhanced keywords and achievements`
+      keyChanges: keyChanges || `✅ Resume optimized for ${targetRole} role with enhanced keywords and achievements`,
+      optimizationStatus: 'success'
     };
     
-    console.log('✅ Created templates:', parsedResponse.templates.map(t => t.name));
+    // Templates already marked as gemini/optimized in the mapping above
+    
+    console.log('✅ Gemini optimization successful! Created templates:', parsedResponse.templates.map(t => t.name));
+    console.log('🔑 Template count:', parsedResponse.templates.length);
+    
+    // Ensure we have both Senior Modern and Concise Classic from Gemini
+    const seniorModern = parsedResponse.templates.find(t => t.style === 'senior-modern');
+    const conciseClassic = parsedResponse.templates.find(t => t.style === 'concise-classic');
+    console.log('🎯 Senior Modern from Gemini found:', seniorModern ? '✅ YES' : '❌ NO');
+    console.log('📋 Concise Classic from Gemini found:', conciseClassic ? '✅ YES' : '❌ NO');
+    
+    // Validate that we have both required templates from Gemini
+    if (!seniorModern || !conciseClassic) {
+      console.error('❌ Missing required templates from Gemini response!');
+      console.error('Available templates:', parsedResponse.templates.map(t => `${t.name} (${t.style})`));
+      throw new Error(`Missing required templates: ${!seniorModern ? 'senior-modern' : ''} ${!conciseClassic ? 'concise-classic' : ''}`);
+    }
 
     // Validate response structure
     if (!parsedResponse.templates || !Array.isArray(parsedResponse.templates) || parsedResponse.templates.length === 0) {
       throw new Error('Invalid response: missing resume templates');
     }
 
-    console.log('📝 Resume optimization completed successfully');
+    console.log('🎉 Resume optimization completed successfully with Gemini AI');
+    console.log('📊 Generated optimized templates:', parsedResponse.templates.map(t => `${t.name} (${t.style})`));
     
     return parsedResponse;
 
   } catch (error) {
     console.error('Resume optimization error:', error);
-    throw new Error(`Failed to optimize resume: ${error.message}`);
+    console.error('🚨 Gemini optimization failed, using safety fallback...');
+    
+    // Safety fallback: generate both required templates from raw text
+    const basicContent = {
+      name: "Professional Resume",
+      contact: { email: "", phone: "", location: "", linkedin: "" },
+      summary: cleanedText.substring(0, 200) + "...",
+      skills: [],
+      experience: [],
+      education: [],
+      certifications: []
+    };
+    
+    const seniorContent = {
+      ...basicContent,
+      summary: cleanedText.substring(0, 300) + "... [Senior-level professional with extensive experience]"
+    };
+    
+    const fallbackResponse = {
+      templates: [
+        {
+          id: "fallback-senior-modern",
+          name: "Senior Modern (Fallback)",
+          description: "Executive-level fallback template - generated due to AI optimization failure",
+          content: seniorContent,
+          style: "senior-modern",
+          source: 'fallback',
+          isOptimized: false
+        },
+        {
+          id: "fallback-concise-classic",
+          name: "Concise Classic (Fallback)",
+          description: "Basic template generated when AI optimization fails",
+          content: basicContent,
+          style: "concise-classic",
+          source: 'fallback',
+          isOptimized: false
+        }
+      ],
+      improvements: ["⚠️ Fallback templates generated due to Gemini optimization failure", "Basic content structure preserved", "No AI optimization applied"],
+      stats: { atsScore: 60, keywordsAdded: 0, improvementsMade: 0, matchScore: 50 },
+      keyChanges: "⚠️ Unable to optimize with AI - basic fallback templates generated",
+      optimizationStatus: 'fallback'
+    };
+    
+    console.log('⚠️ Fallback templates created due to Gemini failure');
+    console.log('📋 Fallback templates:', fallbackResponse.templates.map(t => `${t.name} (${t.source})`));
+    return fallbackResponse;
   }
 }
 
