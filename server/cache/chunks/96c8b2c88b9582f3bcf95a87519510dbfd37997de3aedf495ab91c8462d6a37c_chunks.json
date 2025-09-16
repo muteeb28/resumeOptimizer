@@ -1,0 +1,70 @@
+{
+  "chunks": [
+    {
+      "id": "section_0_chunk_0",
+      "text": "Gopal T Software Engineer / Frontend Developer Frontend-focused Software Engineer with 3+ years of experience building fast, user-friendly web applications. Skilled in ReactJS, JavaScript, Tailwind CSS, HTML, CSS, jQuery, and PHP. Strong in problem-solving with a solid understanding of Data Structures and Algorithms. Experienced in deploying projects with Vercel and writing clean, reusable code. A team player who enjoys creating products that deliver great user experiences. gopalkotimani19@gmail.com 9901165579 Banashankari 3rd stage, Bengaluru, India hotstar-gpt-bi66.vercel.app/ linkedin.com/in/gopal-t-4a37731b3 github.com/GopalKotimani WORK EXPERIENCE Software Engineer Nuvepro Technologies Pvt Ltd 08/2022 - Present , Bengaluru Nuvepro Technologies is an EdTech company that provides",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 97,
+      "charCount": 793,
+      "chunkIndex": 0,
+      "parentSection": 0
+    },
+    {
+      "id": "section_0_chunk_1",
+      "text": "hands-on learning platforms, cloud-based labs, and guided projects to help learners and professionals build real-world technical skills. Contributed to the design and development of a responsive admin dashboard using ReactJS , Redux , and Tailwind CSS as part of the frontend team. Developed and enhanced 15+ CloudLabs pages using ReactJS and TailwindCSS, improving load time and visual consistency across screens. Worked on Moodle -based learning platforms, adding new features, fixing bugs, and maintaining existing code using PHP and jQuery . Took ownership of feature implementation in Moodle by gathering requirements, planning, and executing tasks end- to-end. Provided multiple solutions for reported bugs and design improvements, making informed decisions on UI changes and functional",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 113,
+      "charCount": 792,
+      "chunkIndex": 1,
+      "parentSection": 0
+    },
+    {
+      "id": "section_0_chunk_2",
+      "text": "enhancements. Quickly adapted to new technologies and successfully integrated them into real-world project requirements. Software Engineer - Intern Telio 02/2022 - 08/2022 , Bengaluru Telio is using technology and data to build Vietnam's largest B2B commerce platform. Built a full-stack CRUD app with authentication using the MERN stack . Created reusable form components with search, pagination, and filtering using ReactJS and Redux . Improved UI performance and integrated RESTful APIs for seamless frontend-backend communication. EDUCATION B.Tech in Computer Science and Engineering PES University 09/2019 - 06/2022 , Bengaluru SKILLS ReactJS TailwindCSS Javascript Redux jQuery HTML CSS PHP Problem Solving Docker Bootstrap MongoDB GitHub PERSONAL PROJECTS Hotstar-GPT Clone Built a",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 109,
+      "charCount": 788,
+      "chunkIndex": 2,
+      "parentSection": 0
+    },
+    {
+      "id": "section_0_chunk_3",
+      "text": "Hotstar-inspired movie streaming platform with real-time movie data using the TMDB API. Integrated authentication (Sign In / Sign Up / Logout) using Firebase , including protected routes and session management. Created dynamic and responsive UI using Tailwind CSS , leveraging reusable components for home page, movie lists, and detailed views. Managed application state with Redux and implemented all major React Hooks for clean, reactive UI behavior. Added a GPT-powered smart search using OpenAI’s API to provide personalized movie recommendations based on user input. Focused on component reusability, code maintainability, and responsive design for both desktop and mobile users. My Dev Space - Portfolio Designed and developed a personal portfolio website to showcase projects, skills, and",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 115,
+      "charCount": 795,
+      "chunkIndex": 3,
+      "parentSection": 0
+    },
+    {
+      "id": "section_0_chunk_4",
+      "text": "contact information. Built and showcased mini React projects like To ‑ Do App, Tab Switcher, Pagination, File Explorer, and Search Bar with auto- suggestions. These helped strengthen my understanding of React fundamentals such as state management, component reuse, routing, and API handling. Built with ReactJS and styled using TailwindCSS for a modern, responsive, and clean user interface. Structured with reusable components like Project Cards, Tab Sections, and Category Filters to display DSA, JavaScript, ReactJS, and TailwindCSS solutions. Implemented routing and smooth scrolling to enhance navigation and user experience. Deployed using Vercel , ensuring continuous integration and instant updates for changes. CERTIFICATES Namaste React (10/2024 - 02/2025) AWS Cloud Practitioner (08/2025 -",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 111,
+      "charCount": 800,
+      "chunkIndex": 4,
+      "parentSection": 0
+    },
+    {
+      "id": "section_0_chunk_5",
+      "text": "Present) Achievements/Tasks Achievements/Tasks",
+      "type": "section_chunk",
+      "section": "resume",
+      "wordCount": 3,
+      "charCount": 46,
+      "chunkIndex": 5,
+      "parentSection": 0
+    }
+  ],
+  "metadata": {
+    "cachedAt": "2025-09-07T13:25:26.283Z",
+    "chunkCount": 6,
+    "totalChars": 4014,
+    "totalWords": 548
+  }
+}

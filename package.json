@@ -8,10 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "server": "server/server.js",
+    "server": "node server/server.js",
     "dev:server": "nodemon server/server.js",
     "dev:full": "concurrently \"npm run dev\" \"npm run dev:server\"",
-    "start": "npm run server"
+    "start": "node server/server.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

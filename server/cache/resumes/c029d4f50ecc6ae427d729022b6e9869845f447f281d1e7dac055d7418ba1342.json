@@ -1,0 +1,23 @@
+{
+  "text": "John Doe\nComputer Science Student\njohn@email.com | (555) 123-4567\n\nEDUCATION\nBachelor of Computer Science\nState University (2021-2024)\nGPA: 3.5/4.0\n\nSKILLS\nJavaScript, Python, React, Git\n\nPROJECTS\nPersonal Website\nBuilt responsive portfolio site using React and CSS\n\nEXPERIENCE\nPart-time Developer Intern\nLocal Startup (Summer 2023)\nAssisted with web development tasks",
+  "metadata": {
+    "targetRole": "software-engineer",
+    "validation": {
+      "isValid": true,
+      "wordCount": 48,
+      "charCount": 368,
+      "estimatedTokens": 92,
+      "errors": [],
+      "warnings": []
+    },
+    "processingMetrics": {
+      "originalLength": 368,
+      "cleanedLength": 368,
+      "estimatedTokens": 92,
+      "processingTime": 4
+    },
+    "cachedAt": "2025-09-07T13:52:41.582Z",
+    "wordCount": 48,
+    "charCount": 368
+  }
+}

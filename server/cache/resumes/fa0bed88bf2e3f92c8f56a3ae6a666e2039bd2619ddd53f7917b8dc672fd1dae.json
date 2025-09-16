@@ -1,0 +1,23 @@
+{
+  "text": "Jane Smith\nSenior Software Engineer\njane.smith@email.com | (555) 234-5678 | LinkedIn: linkedin.com/in/janesmith\n\nPROFESSIONAL SUMMARY\nExperienced software engineer with 5+ years developing scalable web applications using modern technologies. Proven track record of leading development teams and delivering high-quality solutions that improve business outcomes.\n\nEXPERIENCE\n\nSenior Software Engineer | TechCorp Inc. | 2020-2024\n• Led development of microservices architecture serving 1M+ daily users\n• Implemented CI/CD pipelines reducing deployment time by 60%\n• Mentored 3 junior developers and conducted technical interviews\n• Technologies: React, Node.js, Docker, AWS, MongoDB, PostgreSQL\n• Improved application performance by 40% through code optimization and caching strategies\n\nSoftware Developer | StartupXYZ | 2018-2020\n• Built responsive web applications using JavaScript, HTML5, and CSS3\n• Integrated RESTful APIs and third-party payment systems\n• Reduced page load times by 50% through performance optimization\n• Collaborated with cross-functional teams in agile development environment\n• Maintained 99.5% uptime for production applications\n\nJunior Developer | WebSolutions | 2017-2018\n• Developed and maintained company website using WordPress and PHP\n• Created custom plugins and themes for client projects\n• Performed quality assurance testing and bug fixes\n• Participated in code reviews and followed best practices\n\nEDUCATION\nBachelor of Computer Science | University of Technology | 2013-2017\nRelevant Coursework: Data Structures, Algorithms, Database Systems, Software Engineering\nSenior Project: E-commerce platform with recommendation engine\n\nTECHNICAL SKILLS\nLanguages: JavaScript, Python, TypeScript, Java, SQL, PHP\nFrontend: React, Vue.js, Angular, HTML5, CSS3, SASS, Bootstrap, Material-UI\nBackend: Node.js, Express.js, Django, Spring Boot, Laravel\nDatabases: MongoDB, MySQL, PostgreSQL, Redis, ElasticSearch\nCloud & DevOps: AWS (EC2, S3, Lambda, RDS), Docker, Kubernetes, Jenkins, GitHub Actions\nTools: Git, Jira, Confluence, Figma, Postman, VS Code\n\nPROJECTS\nE-commerce Platform | 2022\n• Full-stack application using MERN stack with payment processing\n• Implemented real-time inventory management and order tracking\n• Achieved 99.9% uptime with proper error handling and monitoring\n• Technologies: React, Node.js, MongoDB, Stripe API, AWS\n\nTask Management System | 2021\n• Collaborative project management tool with real-time updates\n• Used React hooks, Context API, and WebSocket connections\n• Implemented user authentication and role-based permissions\n• Technologies: React, Socket.io, Express.js, JWT\n\nData Visualization Dashboard | 2020\n• Interactive dashboard for business analytics and reporting\n• Connected to multiple data sources and APIs\n• Built responsive charts and graphs using D3.js\n• Technologies: React, D3.js, Python Flask, PostgreSQL\n\nCERTIFICATIONS\n• AWS Certified Developer Associate (2023)\n• MongoDB Certified Developer (2022)\n• Google Analytics Certified (2021)\n\nAWARDS & RECOGNITION\n• Employee of the Quarter - TechCorp Inc. (Q2 2023)\n• Best Innovation Award - StartupXYZ (2019)\n• Dean's List - University of Technology (2015, 2016, 2017)",
+  "metadata": {
+    "targetRole": "software-engineer",
+    "validation": {
+      "isValid": true,
+      "wordCount": 428,
+      "charCount": 3186,
+      "estimatedTokens": 797,
+      "errors": [],
+      "warnings": []
+    },
+    "processingMetrics": {
+      "originalLength": 3186,
+      "cleanedLength": 3186,
+      "estimatedTokens": 797,
+      "processingTime": 2
+    },
+    "cachedAt": "2025-09-07T13:52:41.597Z",
+    "wordCount": 428,
+    "charCount": 3186
+  }
+}

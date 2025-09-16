@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debug Certificates Issue</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .certification-item {
+            padding: 5px;
+            margin: 3px 0;
+            background: #e8f5e8;
+            border-left: 3px solid #28a745;
+        }
+        .debug-info {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .error-info {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 Resume Certificates Debugging</h1>
+    
+    <div class="test-section">
+        <h2>📄 Step 1: Template Data Test</h2>
+        <p>Testing if certificate data loads correctly from template:</p>
+        <div id="template-test"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>🌐 Step 2: API Response Test</h2>
+        <p>Testing API response structure:</p>
+        <button onclick="testAPI()">Test API Response</button>
+        <div id="api-test"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>⚛️ Step 3: React Component Simulation</h2>
+        <p>Simulating how React component processes data:</p>
+        <div id="react-simulation"></div>
+    </div>
+
+    <script>
+        console.log('🚀 Starting certificate debugging...');
+        
+        // Step 1: Test template data loading
+        async function testTemplateData() {
+            try {
+                const response = await fetch('./comprehensive-senior-modern-template.json');
+                const templateData = await response.json();
+                
+                const testDiv = document.getElementById('template-test');
+                const certifications = templateData.content.certifications;
+                
+                if (certifications && certifications.length > 0) {
+                    testDiv.innerHTML = `
+                        <div class="debug-info">
+                            <strong>✅ Template Certifications Found:</strong><br>
+                            Count: ${certifications.length}<br>
+                            Data: ${JSON.stringify(certifications, null, 2)}
+                        </div>
+                        <h3>Rendered Certificates:</h3>
+                        ${certifications.map((cert, idx) => `
+                            <div class="certification-item">
+                                ${idx + 1}. ${cert}
+                            </div>
+                        `).join('')}
+                    `;
+                } else {
+                    testDiv.innerHTML = `
+                        <div class="error-info">
+                            <strong>❌ No Certifications Found in Template</strong><br>
+                            Available keys: ${Object.keys(templateData.content).join(', ')}
+                        </div>
+                    `;
+                }
+                
+                return templateData;
+            } catch (error) {
+                document.getElementById('template-test').innerHTML = `
+                    <div class="error-info">
+                        <strong>❌ Error loading template:</strong><br>
+                        ${error.message}
+                    </div>
+                `;
+                return null;
+            }
+        }
+        
+        // Step 2: Test API response
+        async function testAPI() {
+            const apiDiv = document.getElementById('api-test');
+            apiDiv.innerHTML = '<p>🔄 Testing API...</p>';
+            
+            try {
+                const response = await fetch('http://localhost:3007/api/optimize-resume', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        fileData: 'Sample resume with AWS Certified Machine Learning - Specialty and Google Cloud Professional Data Engineer certifications',
+                        targetRole: 'data-scientist'
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                const data = result.data || result;
+                const templates = data.templates;
+                
+                let html = '<div class="debug-info"><strong>✅ API Response Received</strong></div>';
+                
+                templates.forEach((template, idx) => {
+                    const certs = template.content.certifications;
+                    html += `
+                        <h4>Template ${idx + 1}: ${template.name}</h4>
+                        <div class="debug-info">
+                            Has certifications: ${!!certs}<br>
+                            Count: ${certs?.length || 0}<br>
+                            Data: ${JSON.stringify(certs)}
+                        </div>
+                    `;
+                    
+                    if (certs && certs.length > 0) {
+                        html += certs.map((cert, certIdx) => `
+                            <div class="certification-item">
+                                ${certIdx + 1}. ${cert}
+                            </div>
+                        `).join('');
+                    }
+                });
+                
+                apiDiv.innerHTML = html;
+                
+                // Step 3: Simulate React processing
+                simulateReactProcessing(templates[0]?.content);
+                
+            } catch (error) {
+                apiDiv.innerHTML = `
+                    <div class="error-info">
+                        <strong>❌ API Test Failed:</strong><br>
+                        ${error.message}<br><br>
+                        Make sure the server is running on localhost:3007
+                    </div>
+                `;
+            }
+        }
+        
+        // Step 3: Simulate React component processing
+        function simulateReactProcessing(data) {
+            const reactDiv = document.getElementById('react-simulation');
+            
+            if (!data) {
+                reactDiv.innerHTML = '<div class="error-info">No data to process</div>';
+                return;
+            }
+            
+            console.log('📋 Simulating parseResumeIntoPages with:', data);
+            
+            // Simulate the parseResumeIntoPages logic
+            const maxItemsPerPage = {
+                skills: 20,
+                experience: 5,
+                education: 3,
+                certifications: 8,
+                projects: 4
+            };
+            
+            const pages = [];
+            
+            // Page 1
+            pages.push({
+                pageNumber: 1,
+                sections: {
+                    header: { name: data.name, contact: data.contact },
+                    summary: data.summary,
+                    skills: data.skills ? data.skills.slice(0, maxItemsPerPage.skills) : [],
+                    domains: data.domains || []
+                }
+            });
+            
+            // Page 2
+            if (data.experience && data.experience.length > 0) {
+                pages.push({
+                    pageNumber: 2,
+                    sections: {
+                        header: { name: data.name, pageNumber: 2 },
+                        experience: data.experience.slice(0, maxItemsPerPage.experience)
+                    }
+                });
+            }
+            
+            // Page 3
+            const remainingContent = {
+                header: { name: data.name, pageNumber: 3 },
+                education: data.education ? data.education.slice(0, maxItemsPerPage.education) : [],
+                certifications: data.certifications ? data.certifications.slice(0, maxItemsPerPage.certifications) : [],
+                projects: data.projects ? data.projects.slice(0, maxItemsPerPage.projects) : [],
+                additionalSkills: data.skills ? data.skills.slice(maxItemsPerPage.skills) : []
+            };
+            
+            if (remainingContent.education.length > 0 || remainingContent.certifications.length > 0 || 
+                remainingContent.projects.length > 0 || remainingContent.additionalSkills.length > 0) {
+                pages.push({
+                    pageNumber: 3,
+                    sections: remainingContent
+                });
+            }
+            
+            // Display results
+            let html = `<div class="debug-info"><strong>📊 React Processing Results:</strong><br>Generated ${pages.length} pages</div>`;
+            
+            pages.forEach((page, idx) => {
+                html += `<h4>Page ${page.pageNumber}:</h4>`;
+                const sections = page.sections;
+                
+                Object.keys(sections).forEach(sectionKey => {
+                    const sectionData = sections[sectionKey];
+                    if (Array.isArray(sectionData)) {
+                        html += `<p><strong>${sectionKey}:</strong> ${sectionData.length} items</p>`;
+                        
+                        if (sectionKey === 'certifications' && sectionData.length > 0) {
+                            html += '<div class="debug-info"><strong>🎯 CERTIFICATIONS SHOULD RENDER:</strong><br>';
+                            sectionData.forEach((cert, certIdx) => {
+                                html += `${certIdx + 1}. ${cert}<br>`;
+                            });
+                            html += '</div>';
+                            
+                            html += '<h5>Visual Rendering Test:</h5>';
+                            sectionData.forEach((cert, certIdx) => {
+                                html += `<div class="certification-item">• ${cert}</div>`;
+                            });
+                        }
+                    } else if (typeof sectionData === 'object' && sectionData !== null) {
+                        html += `<p><strong>${sectionKey}:</strong> [object]</p>`;
+                    } else {
+                        html += `<p><strong>${sectionKey}:</strong> ${sectionData ? 'present' : 'null'}</p>`;
+                    }
+                });
+            });
+            
+            reactDiv.innerHTML = html;
+        }
+        
+        // Auto-run template test on page load
+        testTemplateData();
+    </script>
+</body>
+</html>

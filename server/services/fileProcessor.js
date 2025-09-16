@@ -114,12 +114,46 @@ async function extractTextFromPDF(buffer) {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map(item => item.str)
-        .join(' ');
       
-      if (pageText.trim()) {
-        fullText += pageText + '\n';
+      // Enhanced text extraction with structure preservation
+      const lines = new Map();
+      
+      // Group text items by Y coordinate (line detection)
+      textContent.items.forEach(item => {
+        const y = Math.round(item.transform[5]); // Y coordinate
+        if (!lines.has(y)) {
+          lines.set(y, []);
+        }
+        lines.get(y).push({
+          text: item.str,
+          x: item.transform[4] // X coordinate for sorting
+        });
+      });
+      
+      // Sort lines by Y coordinate (top to bottom)
+      const sortedYCoords = Array.from(lines.keys()).sort((a, b) => b - a);
+      
+      // Process each line with proper spacing
+      sortedYCoords.forEach(y => {
+        const lineItems = lines.get(y);
+        // Sort items in line by X coordinate (left to right)
+        lineItems.sort((a, b) => a.x - b.x);
+        
+        // Join text items in the line with appropriate spacing
+        const lineText = lineItems
+          .map(item => item.text)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        
+        if (lineText) {
+          fullText += lineText + '\n';
+        }
+      });
+      
+      // Add page break indicator for multi-page resumes
+      if (i < pdf.numPages) {
+        fullText += '\n--- PAGE BREAK ---\n\n';
       }
     }
     
@@ -159,10 +193,8 @@ async function extractTextFromWord(buffer) {
  */
 export function cleanExtractedText(text) {
   if (!text) return '';
-  
+
   return text
-    // Remove excessive whitespace
-    .replace(/\s+/g, ' ')
     // Remove special characters that might interfere with processing
     .replace(/[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]/g, '')
     // Normalize line breaks
@@ -170,6 +202,10 @@ export function cleanExtractedText(text) {
     .replace(/\r/g, '\n')
     // Remove multiple consecutive line breaks
     .replace(/\n{3,}/g, '\n\n')
+    // Clean up excessive spaces within lines but preserve line structure
+    .replace(/[ \t]+/g, ' ')
+    // Remove trailing spaces from each line
+    .replace(/[ \t]+$/gm, '')
     // Trim whitespace
     .trim();
 }
@@ -185,10 +221,12 @@ export function validateResumeText(text) {
   const validation = {
     isValid: true,
     wordCount: 0,
-    errors: []
+    errors: [],
+    warnings: []
   };
 
-  if (!cleanedText || cleanedText.length === 0) {
+  // Only fail if truly empty or no content
+  if (!cleanedText || cleanedText.trim().length === 0) {
     validation.isValid = false;
     validation.errors.push('No readable text found in the document');
     return validation;
@@ -197,32 +235,46 @@ export function validateResumeText(text) {
   // Count words
   validation.wordCount = cleanedText.split(/\s+/).filter(word => word.length > 0).length;
 
-  // Check minimum word count
-  if (validation.wordCount < 5) {
+  // Only block extremely short content (less than 3 words is clearly not a resume)
+  if (validation.wordCount < 3) {
     validation.isValid = false;
-    validation.errors.push('Resume seems too short. Please upload a complete resume with at least 50 words.');
+    validation.errors.push('Content is too short to be a valid resume');
+    return validation;
   }
 
-  // Check maximum word count
-  if (validation.wordCount > 5000) {
+  // Only block extremely long content (over 10,000 words is likely corrupted)
+  if (validation.wordCount > 10000) {
     validation.isValid = false;
-    validation.errors.push('Resume seems too long. Please upload a concise resume with less than 5000 words.');
+    validation.errors.push('Content is too long. Please upload a concise resume with less than 10,000 words.');
+    return validation;
   }
 
-  // Look for common resume sections
-  const commonSections = [
-    /experience?/i,
-    /education?/i,
-    /skills?/i,
-    /contact/i,
-    /email/i,
-    /phone/i
+  // Everything below this point is WARNINGS, not blocking errors
+  
+  // Warn about short resumes but don't block them
+  if (validation.wordCount < 50) {
+    validation.warnings.push(`Resume appears short (${validation.wordCount} words). Consider adding more details for better optimization.`);
+  }
+
+  // Look for common resume indicators (more flexible patterns)
+  const resumeIndicators = [
+    /experience|work|job|position|role|employed|company/i,
+    /education|degree|university|college|school|graduated/i,
+    /skills|technical|programming|software|languages/i,
+    /@|email|phone|contact|linkedin|github/i,
+    /project|portfolio|achievement|award|certification/i
   ];
 
-  const foundSections = commonSections.filter(pattern => pattern.test(cleanedText)).length;
+  const foundIndicators = resumeIndicators.filter(pattern => pattern.test(cleanedText)).length;
   
-  if (foundSections < 2) {
-    validation.errors.push('Resume may be incomplete. Consider adding more standard sections (experience, education, skills, contact info).');
+  // Warn but don't block if we don't find typical resume sections
+  if (foundIndicators < 2) {
+    validation.warnings.push('Resume may benefit from adding standard sections (experience, education, skills, contact info).');
+  }
+
+  // Log warnings for debugging but keep isValid = true
+  if (validation.warnings.length > 0) {
+    console.log('⚠️ Resume validation warnings:', validation.warnings.join('; '));
   }
 
   return validation;

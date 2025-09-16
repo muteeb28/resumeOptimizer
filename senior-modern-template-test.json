@@ -1,0 +1,70 @@
+{
+  "id": "senior-modern",
+  "name": "Senior Modern",
+  "description": "Professional template emphasizing leadership and achievements",
+  "content": {
+    "name": "John Smith",
+    "contact": {
+      "email": "john.smith@email.com",
+      "phone": "(555) 123-4567",
+      "location": null,
+      "linkedin": "linkedin.com/in/johnsmith",
+      "github": null
+    },
+    "summary": "Results-oriented software engineer with 3 years of experience in web development, specializing in React, Node.js, and API development. Proven ability to improve application performance and collaborate effectively within agile teams. Expertise in JavaScript, Python, AWS, Docker, microservices, and CI/CD pipelines.",
+    "skills": [
+      "JavaScript",
+      "Python",
+      "React",
+      "Node.js",
+      "AWS",
+      "Docker",
+      "API Development",
+      "Microservices",
+      "Agile",
+      "SDLC",
+      "Debugging",
+      "Version Control",
+      "Database Design",
+      "CI/CD",
+      "Cloud Computing",
+      "SQL",
+      "Git"
+    ],
+    "experience": [
+      {
+        "company": "TechCorp",
+        "dates": "2022 - Present",
+        "title": "Software Engineer",
+        "location": null,
+        "description": [
+          "Developed and deployed high-performance web applications using React and Node.js, resulting in a 30% performance improvement.",
+          "Collaborated with cross-functional teams in an agile environment to deliver projects on time and within budget.",
+          "Implemented and maintained robust CI/CD pipelines for efficient software delivery.",
+          "Designed and implemented RESTful APIs to support various application features."
+        ]
+      },
+      {
+        "company": "StartupXYZ",
+        "dates": "2021 - 2022",
+        "title": "Junior Developer",
+        "location": null,
+        "description": [
+          "Built and maintained RESTful APIs using Node.js and implemented basic unit testing procedures.",
+          "Worked with cross-functional teams to integrate new features into existing applications.",
+          "Contributed to the improvement of software development processes and code quality."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "university": "State University",
+        "degree": "Bachelor of Science in Computer Science",
+        "year": "2021"
+      }
+    ],
+    "projects": [],
+    "certifications": []
+  },
+  "style": "senior-modern"
+}

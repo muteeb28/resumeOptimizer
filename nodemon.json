@@ -1,0 +1,21 @@
+{
+  "watch": ["server/"],
+  "ignore": [
+    "server/uploads/*",
+    "server/cache/*",
+    "*.log",
+    "*.pdf",
+    "*.txt",
+    "node_modules/",
+    ".git/",
+    "src/",
+    "public/",
+    "dist/",
+    "build/",
+    "*.md",
+    ".env*",
+    "package*.json"
+  ],
+  "ext": "js,json",
+  "delay": 1000
+}

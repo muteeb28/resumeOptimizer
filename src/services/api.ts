@@ -1,4 +1,9 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3007/api';
+
+// Debug logging for API configuration
+console.log('🔧 API Configuration:');
+console.log('  VITE_API_URL from env:', import.meta.env.VITE_API_URL);
+console.log('  Final API_BASE_URL:', API_BASE_URL);
 
 export interface ResumeTemplate {
   id: string;
@@ -38,7 +43,108 @@ export interface ApiError extends Error {
 }
 
 /**
- * Optimize resume using the backend API
+ * Progress update interface for streaming optimization
+ */
+export interface ProgressUpdate {
+  step: string;
+  message: string;
+  timestamp: string;
+  data?: any;
+}
+
+/**
+ * Optimize resume with streaming progress updates using Server-Sent Events
+ */
+export async function optimizeResumeWithProgress(
+  file: File,
+  fileData: string,
+  targetRole: string,
+  onProgress: (update: ProgressUpdate) => void
+): Promise<OptimizationResult> {
+  try {
+    const formData = new FormData();
+    formData.append('resume', file);
+    formData.append('targetRole', targetRole);
+    formData.append('fileData', fileData);
+
+    console.log(`🚀 Starting streaming optimization for role: ${targetRole}`);
+    console.log(`📁 File: ${file.name}, Size: ${(file.size / 1024 / 1024).toFixed(2)}MB`);
+
+    const response = await fetch(`${API_BASE_URL}/optimize-resume-stream`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    if (!response.body) {
+      throw new Error('Response body is null');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: OptimizationResult | null = null;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep the last potentially incomplete line
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              onProgress(data);
+
+              // Check if this is the final result
+              if (data.step === 'completed' && data.data) {
+                finalResult = {
+                  success: true,
+                  data: data.data
+                };
+              } else if (data.step === 'error') {
+                throw new Error(data.message);
+              }
+            } catch (parseError) {
+              console.warn('Failed to parse SSE data:', line);
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    if (!finalResult) {
+      throw new Error('No final result received from streaming optimization');
+    }
+
+    console.log('✅ Streaming resume optimization completed successfully');
+    return finalResult;
+
+  } catch (error) {
+    console.error('❌ Streaming resume optimization error:', error);
+
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      const apiError = new Error('Unable to connect to the optimization service. Please ensure the server is running.') as ApiError;
+      apiError.details = 'Connection failed';
+      throw apiError;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Optimize resume using the backend API (legacy, non-streaming)
  */
 export async function optimizeResume(file: File, fileData: string,  targetRole: string): Promise<OptimizationResult> {
   try {
@@ -113,6 +219,7 @@ export async function getTargetRoles(): Promise<TargetRole[]> {
       { value: 'software-engineer', label: 'Software Engineer' },
       { value: 'data-scientist', label: 'Data Scientist' },
       { value: 'product-manager', label: 'Product Manager' },
+      { value: 'program-manager', label: 'Program Manager' },
       { value: 'marketing-manager', label: 'Marketing Manager' },
       { value: 'sales-representative', label: 'Sales Representative' },
       { value: 'business-analyst', label: 'Business Analyst' },

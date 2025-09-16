@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Senior Modern Template Test</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        // Test data from our successful API call
+        const testData = {
+            "name": "John Smith",
+            "style": "senior-modern",
+            "contact": {
+                "email": "john.smith@email.com",
+                "phone": "(555) 123-4567",
+                "location": null,
+                "linkedin": "linkedin.com/in/johnsmith",
+                "github": null
+            },
+            "summary": "Results-oriented software engineer with 3 years of experience in web development, specializing in React, Node.js, and API development. Proven ability to improve application performance and collaborate effectively within agile teams. Expertise in JavaScript, Python, AWS, Docker, microservices, and CI/CD pipelines.",
+            "skills": [
+                "JavaScript", "Python", "React", "Node.js", "AWS", "Docker", "API Development", 
+                "Microservices", "Agile", "SDLC", "Debugging", "Version Control", 
+                "Database Design", "CI/CD", "Cloud Computing", "SQL", "Git"
+            ],
+            "experience": [
+                {
+                    "company": "TechCorp",
+                    "dates": "2022 - Present", 
+                    "title": "Software Engineer",
+                    "location": null,
+                    "description": [
+                        "Developed and deployed high-performance web applications using React and Node.js, resulting in a 30% performance improvement.",
+                        "Collaborated with cross-functional teams in an agile environment to deliver projects on time and within budget.",
+                        "Implemented and maintained robust CI/CD pipelines for efficient software delivery.",
+                        "Designed and implemented RESTful APIs to support various application features."
+                    ]
+                },
+                {
+                    "company": "StartupXYZ",
+                    "dates": "2021 - 2022",
+                    "title": "Junior Developer", 
+                    "location": null,
+                    "description": [
+                        "Built and maintained RESTful APIs using Node.js and implemented basic unit testing procedures.",
+                        "Worked with cross-functional teams to integrate new features into existing applications.",
+                        "Contributed to the improvement of software development processes and code quality."
+                    ]
+                }
+            ],
+            "education": [
+                {
+                    "university": "State University",
+                    "degree": "Bachelor of Science in Computer Science", 
+                    "year": "2021"
+                }
+            ],
+            "certifications": [],
+            "projects": []
+        };
+
+        // Simplified ResumeTemplate2 component (Senior Modern parts only)
+        const ResumeTemplate2 = ({ data }) => {
+            if (!data) return null;
+            
+            console.log('Resume Template 2 - Data:', data);
+            
+            // Determine if this should use Senior Modern styling
+            const isSeniorModern = data.style === 'senior-modern' || 
+                                 (data.name && data.name.includes('Senior Modern')) ||
+                                 (data.description && data.description.includes('Senior'));
+            
+            console.log('Is Senior Modern:', isSeniorModern);
+            
+            if (isSeniorModern) {
+                return React.createElement('div', {
+                    className: "w-full h-full bg-gradient-to-br from-slate-50 to-gray-50 overflow-hidden",
+                    style: { minHeight: '100%' }
+                }, [
+                    // Senior Modern Header
+                    React.createElement('div', {
+                        key: 'header',
+                        className: "bg-gradient-to-r from-slate-800 to-slate-700 text-white px-8 py-8 mb-6"
+                    }, [
+                        React.createElement('h1', {
+                            key: 'name',
+                            className: "text-2xl font-bold mb-3 tracking-wide"
+                        }, data.name),
+                        React.createElement('div', {
+                            key: 'contact',
+                            className: "flex flex-wrap gap-6 text-sm text-slate-200"
+                        }, [
+                            data.contact?.email && React.createElement('span', { key: 'email' }, data.contact.email),
+                            data.contact?.phone && React.createElement('span', { key: 'phone' }, data.contact.phone),
+                            data.contact?.location && React.createElement('span', { key: 'location' }, data.contact.location),
+                            data.contact?.linkedin && React.createElement('span', { key: 'linkedin' }, `LinkedIn: ${data.contact.linkedin}`)
+                        ].filter(Boolean))
+                    ]),
+                    
+                    // Content sections
+                    React.createElement('div', {
+                        key: 'content',
+                        className: "px-8 pb-8 space-y-8"
+                    }, [
+                        // Executive Summary
+                        data.summary && React.createElement('div', {
+                            key: 'summary',
+                            className: "bg-white p-6 rounded-lg shadow-sm border-l-4 border-slate-600"
+                        }, [
+                            React.createElement('h2', {
+                                key: 'summary-title',
+                                className: "text-lg font-bold text-slate-800 mb-4 flex items-center"
+                            }, [
+                                React.createElement('div', {
+                                    key: 'dot',
+                                    className: "w-2 h-2 bg-slate-600 rounded-full mr-3"
+                                }),
+                                'EXECUTIVE SUMMARY'
+                            ]),
+                            React.createElement('p', {
+                                key: 'summary-text',
+                                className: "text-sm text-gray-700 leading-relaxed"
+                            }, data.summary)
+                        ]),
+                        
+                        // Core Competencies - Skills
+                        data.skills && React.createElement('div', {
+                            key: 'skills',
+                            className: "bg-white p-6 rounded-lg shadow-sm"
+                        }, [
+                            React.createElement('h2', {
+                                key: 'skills-title',
+                                className: "text-lg font-bold text-slate-800 mb-4 flex items-center"
+                            }, [
+                                React.createElement('div', {
+                                    key: 'dot',
+                                    className: "w-2 h-2 bg-blue-600 rounded-full mr-3"
+                                }),
+                                'CORE COMPETENCIES'
+                            ]),
+                            React.createElement('div', {
+                                key: 'skills-grid',
+                                className: "grid grid-cols-2 md:grid-cols-3 gap-3"
+                            }, (Array.isArray(data.skills) ? data.skills : data.skills.split(',').map(s => s.trim())).map((skill, idx) =>
+                                React.createElement('div', {
+                                    key: idx,
+                                    className: "bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-center"
+                                }, React.createElement('span', {
+                                    className: "text-sm font-medium text-slate-700"
+                                }, skill))
+                            ))
+                        ]),
+                        
+                        // Professional Experience  
+                        data.experience && React.createElement('div', {
+                            key: 'experience',
+                            className: "bg-white p-6 rounded-lg shadow-sm"
+                        }, [
+                            React.createElement('h2', {
+                                key: 'exp-title',
+                                className: "text-lg font-bold text-slate-800 mb-6 flex items-center"
+                            }, [
+                                React.createElement('div', {
+                                    key: 'dot',
+                                    className: "w-2 h-2 bg-green-600 rounded-full mr-3"
+                                }),
+                                'PROFESSIONAL EXPERIENCE'
+                            ]),
+                            React.createElement('div', {
+                                key: 'exp-list',
+                                className: "space-y-8"
+                            }, data.experience.map((exp, idx) =>
+                                React.createElement('div', {
+                                    key: idx,
+                                    className: "relative"
+                                }, [
+                                    React.createElement('div', {
+                                        key: 'exp-header',
+                                        className: "flex justify-between items-start mb-3 bg-slate-50 p-4 rounded-lg"
+                                    }, [
+                                        React.createElement('div', {
+                                            key: 'exp-info',
+                                            className: "flex-1"
+                                        }, [
+                                            React.createElement('h3', {
+                                                key: 'title',
+                                                className: "text-base font-bold text-slate-900 mb-1"
+                                            }, exp.title),
+                                            React.createElement('p', {
+                                                key: 'company',
+                                                className: "text-sm font-semibold text-slate-700 mb-1"
+                                            }, exp.company),
+                                            exp.location && React.createElement('p', {
+                                                key: 'location',
+                                                className: "text-sm text-slate-600"
+                                            }, exp.location)
+                                        ].filter(Boolean)),
+                                        React.createElement('div', {
+                                            key: 'dates',
+                                            className: "text-right"
+                                        }, React.createElement('span', {
+                                            className: "bg-slate-800 text-white px-3 py-1 rounded text-sm font-medium"
+                                        }, exp.dates))
+                                    ]),
+                                    React.createElement('ul', {
+                                        key: 'exp-desc',
+                                        className: "space-y-2 ml-4"
+                                    }, exp.description?.map((point, i) =>
+                                        React.createElement('li', {
+                                            key: i,
+                                            className: "text-sm text-gray-700 leading-relaxed flex items-start"
+                                        }, [
+                                            React.createElement('span', {
+                                                key: 'bullet',
+                                                className: "text-slate-600 mr-3 mt-1.5 font-bold"
+                                            }, '▸'),
+                                            React.createElement('span', { key: 'text' }, point)
+                                        ])
+                                    ) || [])
+                                ])
+                            ))
+                        ])
+                    ])
+                ]);
+            }
+            
+            // Fallback to classic template
+            return React.createElement('div', {
+                className: "w-full h-full bg-white p-8"
+            }, React.createElement('h1', { className: "text-xl font-bold" }, "Classic Template (fallback)"));
+        };
+
+        // Render the component
+        const App = () => {
+            return React.createElement('div', {
+                className: "min-h-screen bg-gray-100 p-8"
+            }, [
+                React.createElement('h1', {
+                    key: 'title',
+                    className: "text-3xl font-bold text-center mb-8"
+                }, 'Senior Modern Template Rendering Test'),
+                React.createElement('div', {
+                    key: 'template',
+                    className: "max-w-4xl mx-auto bg-white shadow-lg rounded-lg overflow-hidden",
+                    style: { height: '800px' }
+                }, React.createElement(ResumeTemplate2, { data: testData }))
+            ]);
+        };
+
+        ReactDOM.render(React.createElement(App), document.getElementById('root'));
+    </script>
+</body>
+</html>

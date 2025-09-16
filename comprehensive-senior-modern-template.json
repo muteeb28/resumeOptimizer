@@ -1,0 +1,184 @@
+{
+  "id": "senior-modern",
+  "name": "Senior Modern",
+  "description": "Professional template emphasizing leadership and achievements",
+  "content": {
+    "name": "Dr. Sarah Johnson",
+    "contact": {
+      "email": "sarah.johnson@email.com",
+      "phone": "(555) 234-5678",
+      "location": "San Francisco, CA",
+      "linkedin": "linkedin.com/in/sarahjohnson",
+      "github": "github.com/sarahjohnson"
+    },
+    "summary": "Accomplished Data Scientist with 8+ years of experience in artificial intelligence, machine learning, and statistical modeling. Proven ability to lead multidisciplinary teams, publish research in top-tier venues, and deliver data-driven insights with significant business impact for Fortune 500 companies. Expertise in deep learning, computer vision, natural language processing, and big data solutions.",
+    "skills": [
+      "Python",
+      "R",
+      "SQL",
+      "machine learning",
+      "deep learning",
+      "statistics",
+      "data visualization",
+      "pandas",
+      "scikit-learn",
+      "TensorFlow",
+      "PyTorch",
+      "Jupyter",
+      "statistical analysis",
+      "A/B testing",
+      "big data",
+      "computer vision",
+      "natural language processing",
+      "Apache Spark",
+      "Kubernetes",
+      "AWS",
+      "Google Cloud Platform",
+      "Microsoft Azure"
+    ],
+    "experience": [
+      {
+        "company": "TechGlobal Corp",
+        "dates": "January 2020 - Present",
+        "title": "Data Scientist & Team Lead",
+        "location": "San Francisco, CA",
+        "description": [
+          "Led a team of 12 researchers and engineers developing AI solutions for autonomous systems, managing a $2.5M research budget.",
+          "Published 8 peer-reviewed papers in top-tier conferences (ICML, NeurIPS, ICLR).",
+          "Developed novel deep learning architectures improving object detection accuracy by 23%.",
+          "Mentored 6 junior researchers and established best practices for research methodology.",
+          "Coordinated with external academic partnerships to advance research goals."
+        ]
+      },
+      {
+        "company": "InnovateAI Labs",
+        "dates": "June 2018 - December 2019",
+        "title": "Data Scientist",
+        "location": "Boston, MA",
+        "description": [
+          "Designed and implemented machine learning models for medical image analysis, improving diagnostic accuracy by 35% through advanced computer vision techniques.",
+          "Collaborated with radiologists to develop AI-assisted diagnostic tools and presented research findings at 5 international conferences.",
+          "Filed 3 patents for novel medical imaging algorithms."
+        ]
+      },
+      {
+        "company": "DataScience Inc",
+        "dates": "September 2016 - May 2018",
+        "title": "Data Scientist",
+        "location": "Remote",
+        "description": [
+          "Built scalable machine learning pipelines processing 10TB+ of data daily.",
+          "Developed recommendation systems serving 2M+ users with 94% accuracy.",
+          "Implemented distributed computing solutions using Apache Spark and Kubernetes.",
+          "Contributed to open-source projects with 1000+ GitHub stars."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "university": "Stanford University",
+        "degree": "Ph.D. in Computer Science",
+        "year": "2016"
+      },
+      {
+        "university": "Massachusetts Institute of Technology",
+        "degree": "Master of Science in Computer Science",
+        "year": "2014"
+      },
+      {
+        "university": "University of California, Berkeley",
+        "degree": "Bachelor of Science in Computer Science",
+        "year": "2012"
+      }
+    ],
+    "projects": [
+      {
+        "name": "AutoDrive Vision System",
+        "description": "Led development of computer vision system for autonomous vehicles achieving 99.7% accuracy in object detection. Deployed on 500+ test vehicles across 3 countries.",
+        "technologies": [
+          "Python",
+          "TensorFlow",
+          "OpenCV",
+          "ROS"
+        ]
+      },
+      {
+        "name": "Medical Imaging AI Platform",
+        "description": "Built end-to-end AI platform for medical image analysis used by 50+ hospitals. Reduced diagnostic time by 60% while maintaining 98% accuracy.",
+        "technologies": [
+          "PyTorch",
+          "Docker",
+          "Kubernetes",
+          "React"
+        ]
+      },
+      {
+        "name": "Open Source ML Library",
+        "description": "Created and maintained popular machine learning library with 2000+ stars on GitHub. Used by researchers worldwide for time series analysis.",
+        "technologies": [
+          "Python",
+          "scikit-learn",
+          "NumPy"
+        ]
+      }
+    ],
+    "publications": [
+      "Johnson, S., et al. Multi-Modal Deep Learning for Autonomous Navigation. Proceedings of the 36th International Conference on Machine Learning (ICML), 2019.",
+      "Johnson, S., Smith, A. Attention Mechanisms in Medical Image Segmentation. Nature Machine Intelligence, vol. 3, pp. 245-256, 2021.",
+      "Johnson, S., Brown, M., Davis, R. Federated Learning for Healthcare Applications. IEEE Transactions on Medical Imaging, vol. 40, no. 8, pp. 2156-2167, 2021.",
+      "Johnson, S., et al. Transformer Networks for Computer Vision: A Comprehensive Survey. IEEE Computer Society Conference on Computer Vision and Pattern Recognition (CVPR), 2022.",
+      "Johnson, S., Wilson, K. Ethical AI in Healthcare: Challenges and Solutions. Journal of Medical Internet Research, vol. 24, no. 3, e28934, 2022."
+    ],
+    "certifications": [
+      "AWS Certified Machine Learning - Specialty",
+      "Google Cloud Professional Data Engineer",
+      "Certified Scrum Master (CSM)",
+      "Project Management Professional (PMP)"
+    ],
+    "awards": [
+      "Best Paper Award - International Conference on Machine Learning (2019)",
+      "Rising Star Award - Women in AI (2020)",
+      "Outstanding Researcher Award - TechGlobal Corp (2021)",
+      "Top 40 Under 40 in Technology - Tech Magazine (2022)",
+      "IEEE Fellow Recognition (2023)"
+    ],
+    "academic_services": [
+      "Program Committee Member - International Conference on Machine Learning (2020-2023)",
+      "Editorial Board Member - Journal of Artificial Intelligence Research (2021-present)",
+      "Reviewer - Nature Machine Intelligence, ICML, NeurIPS, ICLR (2018-present)",
+      "Organizer - Women in Machine Learning Workshop (2019-2022)",
+      "PhD Thesis Committee Member - Stanford University (2020-present)"
+    ],
+    "internships": [
+      {
+        "company": "Google DeepMind",
+        "dates": "Summer 2015",
+        "location": "London, UK",
+        "description": [
+          "Developed novel reinforcement learning algorithms for game playing agents.",
+          "Contributed to AlphaGo research project during critical development phase.",
+          "Published work in Nature journal with 500+ citations.",
+          "Mentored by Dr. David Silver and Prof. Demis Hassabis"
+        ]
+      },
+      {
+        "company": "Microsoft Research",
+        "dates": "Summer 2014",
+        "location": "Redmond, WA",
+        "description": [
+          "Worked on natural language processing models for conversational AI.",
+          "Improved dialogue system accuracy by 28% through attention mechanisms.",
+          "Collaborated with Cortana development team on production features."
+        ]
+      }
+    ],
+    "honors": [
+      "Fulbright Scholar - Research Fellowship (2013)",
+      "NSF Graduate Research Fellowship (2014-2017)",
+      "Google PhD Fellowship in Machine Learning (2015)",
+      "Outstanding Graduate Student Award - MIT (2014)",
+      "Phi Beta Kappa Honor Society (2012)"
+    ]
+  },
+  "style": "senior-modern"
+}

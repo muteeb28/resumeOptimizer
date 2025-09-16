@@ -17,7 +17,7 @@ import { exportTextFromPdfInRedableFormat, extractTextFromFile } from './service
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3007;
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = join(__dirname, 'uploads');
@@ -59,9 +59,18 @@ const upload = multer({
 app.use(cors({
   origin: [
     'http://localhost:5173',
-    'http://localhost:5175', 
+    'http://localhost:5174',
+    'http://localhost:5175',
+    'http://localhost:5176',
+    'http://localhost:5177',
+    'http://localhost:5178',
+    'http://localhost:5179',
+    'http://localhost:5180',
+    'http://localhost:5181',
     'http://localhost:3000',
-    'http://localhost:3002'
+    'http://localhost:3001',
+    'http://localhost:3002',
+    'http://localhost:4173'
   ],
   credentials: true
 }));
@@ -77,21 +86,136 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Resume optimization endpoint
+// Resume optimization endpoint with streaming progress
+app.post('/api/optimize-resume-stream', upload.single('resume'), async (req, res) => {
+  process.stdout.write('📥 RECEIVED STREAMING REQUEST\n');
+  process.stdout.write(`Request body: ${JSON.stringify(req.body)}\n`);
+  process.stdout.write(`File: ${req.file ? req.file.originalname : 'No file'}\n`);
+
+  // Set up Server-Sent Events
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Cache-Control'
+  });
+
+  // Progress callback function
+  const sendProgress = (step, message, data = null) => {
+    const progressData = {
+      step,
+      message,
+      timestamp: new Date().toISOString(),
+      data
+    };
+    res.write(`data: ${JSON.stringify(progressData)}\n\n`);
+  };
+
+  try {
+    const { targetRole, fileData, options } = req.body;
+    const file = req.file;
+
+    // Validation
+    if (!file && !fileData) {
+      sendProgress('error', 'Either resume file or file data is required');
+      res.end();
+      return;
+    }
+
+    if (!targetRole) {
+      sendProgress('error', 'Target role is required');
+      res.end();
+      return;
+    }
+
+    sendProgress('start', `Starting resume optimization for ${targetRole}...`);
+
+    console.log(`Processing resume optimization for role: ${targetRole}`);
+    if (file) {
+      console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
+      sendProgress('file-processing', `Processing file: ${file.originalname}...`);
+    } else {
+      console.log(`File: Direct text data, Size: ${fileData.length} characters`);
+      sendProgress('file-processing', 'Processing provided text data...');
+    }
+
+    // Extract text from uploaded file or use provided text data
+    const resumeText = fileData || await extractTextFromFile(file.path, file.mimetype);
+
+    if (!resumeText || resumeText.trim().length === 0) {
+      sendProgress('error', 'Could not extract text from the uploaded file');
+      res.end();
+      return;
+    }
+
+    sendProgress('text-extracted', `Extracted ${resumeText.length} characters from resume`);
+    console.log(`Extracted ${resumeText.length} characters from resume`);
+    console.log(`📡 Server: About to call optimizeResume with streaming callback...`);
+
+    // Optimize resume using Gemini AI with progress updates
+    const optimizationResult = await optimizeResume(resumeText, targetRole, { ...options, progressCallback: sendProgress });
+
+    console.log(`📡 Server: optimizeResume completed successfully`);
+    console.log(`📡 Server: Received ${optimizationResult.templates?.length || 0} templates`);
+
+    // Clean up uploaded file
+    if (file) {
+      try {
+        fs.unlinkSync(file.path);
+      } catch (cleanupError) {
+        console.warn('Warning: Could not delete uploaded file:', cleanupError.message);
+      }
+    }
+
+    // Send final result
+    sendProgress('completed', 'Resume optimization completed successfully!', {
+      templates: optimizationResult.templates,
+      improvements: optimizationResult.improvements,
+      stats: optimizationResult.stats,
+      keyChanges: optimizationResult.keyChanges,
+      targetRole: targetRole
+    });
+
+    res.end();
+
+  } catch (error) {
+    console.error('📡 Server: Resume optimization error caught:', error);
+    console.error('📡 Server: Error type:', typeof error);
+    console.error('📡 Server: Error message:', error.message);
+    console.error('📡 Server: Error stack:', error.stack);
+
+    sendProgress('error', error.message || 'Failed to optimize resume. Please try again.');
+
+    // Clean up uploaded file in case of error
+    if (req.file) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (cleanupError) {
+        console.warn('Warning: Could not delete uploaded file after error:', cleanupError.message);
+      }
+    }
+
+    console.log('📡 Server: Ending streaming response due to error');
+    res.end();
+  }
+});
+
+// Resume optimization endpoint (legacy, non-streaming)
 app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
   process.stdout.write('📥 RECEIVED REQUEST\n');
   process.stdout.write(`Request body: ${JSON.stringify(req.body)}\n`);
   process.stdout.write(`File: ${req.file ? req.file.originalname : 'No file'}\n`);
   
   try {
-    const { targetRole, fileData } = req.body;
+    const { targetRole, fileData, options } = req.body;
     const file = req.file;
 
-    // Validation
-    if (!file) {
+    // Validation - allow either file upload or direct text data
+    if (!file && !fileData) {
       return res.status(400).json({
         success: false,
-        error: 'No resume file uploaded'
+        error: 'Either resume file or file data is required'
       });
     }
 
@@ -103,12 +227,14 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
     }
 
     console.log(`Processing resume optimization for role: ${targetRole}`);
-    console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
+    if (file) {
+      console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
+    } else {
+      console.log(`File: Direct text data, Size: ${fileData.length} characters`);
+    }
 
-    // Extract text from uploaded file
-    // const resumeText = await extractTextFromFile(file.path, file.mimetype);
-    // const resumeText = await exportTextFromPdfInRedableFormat(file.path);
-    const resumeText = targetRole; // TEMPORARY HARDCODED FOR TESTING
+    // Extract text from uploaded file or use provided text data
+    const resumeText = fileData || await extractTextFromFile(file.path, file.mimetype);
     
     if (!resumeText || resumeText.trim().length === 0) {
       return res.status(400).json({
@@ -120,7 +246,7 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
     console.log(`Extracted ${resumeText.length} characters from resume`);
 
     // Optimize resume using Gemini AI
-    const optimizationResult = await optimizeResume(resumeText, targetRole);
+    const optimizationResult = await optimizeResume(resumeText, targetRole, options || {});
     // Clean up uploaded file
     try {
       fs.unlinkSync(file.path);
@@ -128,9 +254,18 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
       console.warn('Warning: Could not delete uploaded file:', cleanupError.message);
     }
 
-    // Log the response data
+    // Log the response data to confirm both templates come from Gemini
     console.log('📤 Sending response with templates:', optimizationResult.templates ? optimizationResult.templates.length : 'NONE');
     console.log('📤 Template names:', optimizationResult.templates ? optimizationResult.templates.map(t => t.name) : 'NO TEMPLATES');
+    console.log('🔑 Template keys from server:', optimizationResult.templates ? optimizationResult.templates.map(t => `${t.style || 'no-style'}`) : 'NO KEYS');
+    
+    // Confirm both Senior Modern and Concise Classic exist
+    if (optimizationResult.templates) {
+      const seniorModern = optimizationResult.templates.find(t => t.style === 'senior-modern');
+      const conciseClassic = optimizationResult.templates.find(t => t.style === 'concise-classic');
+      console.log('🎯 Senior Modern from Gemini:', seniorModern ? '✅ YES' : '❌ NO');
+      console.log('📋 Concise Classic from Gemini:', conciseClassic ? '✅ YES' : '❌ NO');
+    }
 
     // Return optimized resume
     const responseData = {
@@ -175,6 +310,7 @@ app.get('/api/target-roles', (req, res) => {
     { value: 'software-engineer', label: 'Software Engineer' },
     { value: 'data-scientist', label: 'Data Scientist' },
     { value: 'product-manager', label: 'Product Manager' },
+    { value: 'program-manager', label: 'Program Manager' },
     { value: 'marketing-manager', label: 'Marketing Manager' },
     { value: 'sales-representative', label: 'Sales Representative' },
     { value: 'business-analyst', label: 'Business Analyst' },
@@ -244,3 +380,6 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 export default app;
+
+
+
