@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { cleanExtractedText, validateResumeText } from './fileProcessor.js';
+import { parseAndFormatResume } from './resumeParser.js';
 import crypto from 'crypto';
 
 // Initialize Gemini AI
@@ -166,7 +167,7 @@ async function callGeminiAPI(prompt, timeoutMs = 30000) {
 // Main resume optimization function - simplified and working
 export async function optimizeResume(resumeText, targetRole, options = {}) {
   const requestId = crypto.randomUUID().slice(0, 8);
-  const { progressCallback } = options;
+  const { progressCallback, originalPageCount } = options;
   
   // Progress helper
   const sendProgress = (step, message, data = null) => {
@@ -177,14 +178,32 @@ export async function optimizeResume(resumeText, targetRole, options = {}) {
 
   try {
     log.info(`[${requestId}] Starting resume optimization for role: ${targetRole}`);
+    if (originalPageCount) {
+      log.info(`[${requestId}] Original PDF page count: ${originalPageCount}`);
+    }
     sendProgress('analyzing', 'Analyzing resume content...');
 
-    // Clean and extract basic data from resume
+    // Clean and parse resume using comprehensive parser
     const cleanedText = cleanExtractedText(resumeText);
-    const basicData = extractBasicResumeData(cleanedText);
+    const parsedResume = parseAndFormatResume(cleanedText);
+    const basicData = parsedResume.formatType === 'multi_page' ? 
+                      parsedResume.fullStructure : 
+                      (parsedResume.layout || extractBasicResumeData(cleanedText));
     
     sendProgress('optimizing', 'Optimizing resume with AI...');
-    log.debug(`[${requestId}] Extracted data - Name: ${basicData.name}, Skills: ${basicData.skills.length}`);
+    log.debug(`[${requestId}] Parsed format: ${parsedResume.formatType}`);
+    log.debug(`[${requestId}] Extracted data - Name: ${basicData.personalInfo?.name || basicData.name}, Experience: ${basicData.experience?.length || 0}`);
+    
+    // Handle multi-page resume differently
+    // Enhanced multi-page detection based on content analysis and original page count
+    const shouldBeMultiPage = determineIfMultiPage(basicData, cleanedText, originalPageCount);
+    const isMultiPage = parsedResume.formatType === 'multi_page' || shouldBeMultiPage;
+    // Use original page count if provided, otherwise use calculated page count
+    const pageCount = originalPageCount && originalPageCount > 1 ? originalPageCount : (shouldBeMultiPage ? 3 : (parsedResume.pageCount || 1));
+    
+    if (isMultiPage) {
+      log.info(`[${requestId}] Processing multi-page resume (${pageCount} pages) - Content-based: ${shouldBeMultiPage}`);
+    }
 
     // Try Gemini optimization first
     let optimizedData = null;
@@ -203,30 +222,115 @@ export async function optimizeResume(resumeText, targetRole, options = {}) {
     const templates = [];
     
     if (optimizedData && optimizedData.templates) {
-      // Use AI-optimized templates
-      templates.push(...optimizedData.templates);
+      // Use AI-optimized templates but preserve multi-page formatting
+      optimizedData.templates.forEach(template => {
+        // Preserve or add multi-page information if this is a multi-page resume
+        if (isMultiPage && template.content) {
+          template.content.formatType = 'multi_page';
+          template.content.pageCount = pageCount;
+          // Update description to reflect multi-page status
+          if (!template.description.includes('multi-page')) {
+            template.description = template.description.replace(
+              template.style === 'senior-modern' ? 'Executive template' : 'Clean',
+              template.style === 'senior-modern' ? 
+                `Executive multi-page template (${pageCount} pages)` : 
+                `Clean multi-page format (${pageCount} pages)`
+            );
+          }
+        }
+        templates.push(template);
+      });
+      
       log.success(`[${requestId}] Using ${templates.length} AI-optimized templates`);
+      if (isMultiPage) {
+        log.info(`[${requestId}] Enhanced AI templates with multi-page formatting (${pageCount} pages)`);
+      }
     } else {
-      // Fallback to basic templates
-      log.info(`[${requestId}] Using fallback templates`);
+      // Fallback to structured templates using parsed data
+      log.info(`[${requestId}] Using fallback templates with parsed data`);
       
-      templates.push({
-        id: `${basicData.name} - Senior Modern`,
-        name: `${basicData.name} - Senior Modern`,
-        description: "Executive-level template with modern design",
-        content: basicData,
-        style: "senior-modern",
-        isOptimized: false
-      });
+      const nameForTemplate = basicData.personalInfo?.name || basicData.name || "Professional";
       
-      templates.push({
-        id: `${basicData.name} - Concise Classic`,
-        name: `${basicData.name} - Concise Classic`, 
-        description: "Clean, ATS-friendly format",
-        content: createConciseVersion(basicData),
-        style: "concise-classic",
-        isOptimized: false
-      });
+      if (isMultiPage) {
+        log.info(`[${requestId}] Creating multi-page templates with ${pageCount} pages`);
+        
+        // Multi-page resume - preserve full content
+        templates.push({
+          id: `${nameForTemplate} - Senior Modern`,
+          name: `${nameForTemplate} - Senior Modern`,
+          description: `Executive-level multi-page template (${pageCount} pages) with comprehensive sections`,
+          content: {
+            name: basicData.personalInfo?.name || basicData.name,
+            contact: {
+              email: basicData.personalInfo?.email || basicData.contact?.email,
+              phone: basicData.personalInfo?.phone || basicData.contact?.phone,
+              location: basicData.personalInfo?.location || basicData.contact?.location || ""
+            },
+            summary: basicData.summary || "Experienced professional with proven track record.",
+            skills: basicData.skills || [],
+            experience: basicData.experience || [],
+            education: basicData.education || [],
+            projects: basicData.projects || [],
+            certifications: basicData.certifications || [],
+            achievements: basicData.achievements || [],
+            domains: basicData.domains || [],
+            formatType: 'multi_page',
+            pageCount: pageCount
+          },
+          style: "senior-modern",
+          isOptimized: false
+        });
+        
+        // Create a less aggressive condensed version for multi-page Concise Classic
+        const conciseContent = {
+          name: basicData.personalInfo?.name || basicData.name,
+          contact: {
+            email: basicData.personalInfo?.email || basicData.contact?.email,
+            phone: basicData.personalInfo?.phone || basicData.contact?.phone,
+            location: basicData.personalInfo?.location || basicData.contact?.location || ""
+          },
+          summary: basicData.summary || "Professional with extensive experience.",
+          skills: (basicData.skills || []), // Keep all skills for multi-page
+          experience: (basicData.experience || []), // Keep all experience for multi-page
+          education: (basicData.education || []), // Keep all education
+          projects: (basicData.projects || []), // Keep all projects for multi-page
+          certifications: (basicData.certifications || []), // Keep all certifications
+          formatType: 'multi_page',  // Mark as multi-page
+          pageCount: pageCount
+        };
+        
+        templates.push({
+          id: `${nameForTemplate} - Concise Classic`,
+          name: `${nameForTemplate} - Concise Classic`, 
+          description: `Clean, ATS-friendly multi-page format (${pageCount} pages) with full content`,
+          content: conciseContent,
+          style: "concise-classic",
+          isOptimized: false
+        });
+        
+        log.info(`[${requestId}] Created multi-page templates:`);
+        log.info(`[${requestId}] - Senior Modern: ${basicData.experience?.length || 0} experience entries`);
+        log.info(`[${requestId}] - Concise Classic: ${conciseContent.experience?.length || 0} experience entries`);
+      } else {
+        // Regular single-page resume
+        templates.push({
+          id: `${nameForTemplate} - Senior Modern`,
+          name: `${nameForTemplate} - Senior Modern`,
+          description: "Executive-level template with modern design",
+          content: basicData,
+          style: "senior-modern",
+          isOptimized: false
+        });
+        
+        templates.push({
+          id: `${nameForTemplate} - Concise Classic`,
+          name: `${nameForTemplate} - Concise Classic`, 
+          description: "Clean, ATS-friendly format",
+          content: createConciseVersion(basicData),
+          style: "concise-classic",
+          isOptimized: false
+        });
+      }
     }
 
     sendProgress('completed', 'Resume optimization completed!', {
@@ -261,6 +365,59 @@ export async function optimizeResume(resumeText, targetRole, options = {}) {
     sendProgress('error', error.message);
     throw error;
   }
+}
+
+// Determine if resume should be multi-page based on content analysis
+function determineIfMultiPage(resumeData, resumeText, originalPageCount = null) {
+  log.debug('🔍 Analyzing resume for multi-page formatting...');
+  
+  // If we have the original page count from the PDF, use it as a strong indicator
+  if (originalPageCount && originalPageCount > 1) {
+    log.info(`📄 Original PDF had ${originalPageCount} pages - respecting original page count`);
+    return true;
+  }
+  
+  // Count key content indicators
+  const experienceCount = resumeData.experience?.length || 0;
+  const totalBulletPoints = resumeData.experience?.reduce((total, exp) => 
+    total + (exp.description?.length || 0), 0) || 0;
+  const skillsCount = resumeData.skills?.length || 0;
+  const educationCount = resumeData.education?.length || 0;
+  const certificationsCount = resumeData.certifications?.length || 0;
+  const projectsCount = resumeData.projects?.length || 0;
+  const textLength = resumeText.length;
+  const lineCount = resumeText.split('\n').filter(line => line.trim().length > 0).length;
+  
+  // Calculate content complexity score
+  let complexityScore = 0;
+  
+  // Experience weight (most important)
+  complexityScore += experienceCount * 15;
+  complexityScore += Math.min(totalBulletPoints * 3, 120); // Cap bullet point impact
+  
+  // Other content weights  
+  complexityScore += skillsCount * 1;
+  complexityScore += educationCount * 8;
+  complexityScore += certificationsCount * 3;
+  complexityScore += projectsCount * 10;
+  
+  // Text length and line count factors
+  complexityScore += Math.min(textLength / 50, 80); // Cap text length impact
+  complexityScore += Math.min(lineCount * 2, 60); // Cap line count impact
+  
+  log.debug(`📄 Content analysis: ${experienceCount} jobs, ${totalBulletPoints} bullets, ${skillsCount} skills, ${certificationsCount} certs, ${textLength} chars, ${lineCount} lines`);
+  log.debug(`📈 Complexity score: ${complexityScore} (threshold: 180)`);
+  
+  // Multi-page threshold (adjusted for your resume profile)
+  const shouldBeMultiPage = complexityScore > 180 || 
+                           experienceCount >= 5 || 
+                           totalBulletPoints >= 15 ||
+                           (experienceCount >= 3 && certificationsCount >= 2) ||
+                           textLength > 2500;
+  
+  log.info(`🎯 Multi-page decision: ${shouldBeMultiPage ? 'YES' : 'NO'} (score: ${complexityScore})`);
+  
+  return shouldBeMultiPage;
 }
 
 // Create optimization prompt for Gemini

@@ -10,9 +10,9 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import fs from 'fs';
 
-// Import our services AFTER dotenv is configured
-import { optimizeResume } from './services/resumeOptimizer.js';
-import { exportTextFromPdfInRedableFormat, extractTextFromFile } from './services/fileProcessor.js';
+// Import our ENHANCED services AFTER dotenv is configured
+import { optimizeResumeWithPagePreservation } from './services/enhancedResumeOptimizer.js';
+import { extractTextFromFileWithStructure, extractTextFromFile, cleanExtractedText } from './services/enhancedFileProcessor.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -113,7 +113,7 @@ app.post('/api/optimize-resume-stream', upload.single('resume'), async (req, res
   };
 
   try {
-    const { targetRole, fileData, options } = req.body;
+    const { targetRole, fileData, options, originalPageCount } = req.body;
     const file = req.file;
 
     // Validation
@@ -132,6 +132,9 @@ app.post('/api/optimize-resume-stream', upload.single('resume'), async (req, res
     sendProgress('start', `Starting resume optimization for ${targetRole}...`);
 
     console.log(`Processing resume optimization for role: ${targetRole}`);
+    if (originalPageCount) {
+      console.log(`📄 Original PDF page count: ${originalPageCount}`);
+    }
     if (file) {
       console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
       sendProgress('file-processing', `Processing file: ${file.originalname}...`);
@@ -140,8 +143,28 @@ app.post('/api/optimize-resume-stream', upload.single('resume'), async (req, res
       sendProgress('file-processing', 'Processing provided text data...');
     }
 
-    // Extract text from uploaded file or use provided text data
-    const resumeText = fileData || await extractTextFromFile(file.path, file.mimetype);
+    // Enhanced text extraction with structure preservation
+    let resumeText, fileStructure = null;
+    
+    if (fileData) {
+      // Direct text data provided
+      resumeText = fileData;
+      fileStructure = {
+        format: 'direct_text',
+        originalPageCount: originalPageCount ? parseInt(originalPageCount) : 1
+      };
+    } else {
+      // Extract from file with enhanced structure awareness
+      sendProgress('extracting', `Extracting text from ${file.originalname} with structure preservation...`);
+      const extractionResult = await extractTextFromFileWithStructure(file.path, file.mimetype);
+      resumeText = extractionResult.text;
+      fileStructure = extractionResult.structure;
+      
+      console.log(`📄 [Enhanced Server] File extraction complete:`);
+      console.log(`   - Format: ${fileStructure.format}`);
+      console.log(`   - Original pages: ${fileStructure.originalPageCount || fileStructure.estimatedPageCount}`);
+      console.log(`   - Is multi-page: ${fileStructure.isMultiPage}`);
+    }
 
     if (!resumeText || resumeText.trim().length === 0) {
       sendProgress('error', 'Could not extract text from the uploaded file');
@@ -149,12 +172,21 @@ app.post('/api/optimize-resume-stream', upload.single('resume'), async (req, res
       return;
     }
 
-    sendProgress('text-extracted', `Extracted ${resumeText.length} characters from resume`);
-    console.log(`Extracted ${resumeText.length} characters from resume`);
-    console.log(`📡 Server: About to call optimizeResume with streaming callback...`);
+    // Use original page count from PDF if available, otherwise from file structure
+    const actualPageCount = originalPageCount ? parseInt(originalPageCount) : 
+                           (fileStructure?.originalPageCount || fileStructure?.estimatedPageCount || 1);
+    
+    sendProgress('text-extracted', `Extracted ${resumeText.length} characters from ${actualPageCount}-page resume`);
+    console.log(`📄 [Enhanced Server] Text extracted: ${resumeText.length} characters from ${actualPageCount} pages`);
+    console.log(`📡 [Enhanced Server] About to call optimizeResumeWithPagePreservation with STRICT page preservation...`);
 
-    // Optimize resume using Gemini AI with progress updates
-    const optimizationResult = await optimizeResume(resumeText, targetRole, { ...options, progressCallback: sendProgress });
+    // Optimize resume using ENHANCED AI with STRICT page preservation
+    const optimizationResult = await optimizeResumeWithPagePreservation(resumeText, targetRole, { 
+      ...options, 
+      progressCallback: sendProgress, 
+      originalPageCount: actualPageCount,
+      fileStructure: fileStructure
+    });
 
     console.log(`📡 Server: optimizeResume completed successfully`);
     console.log(`📡 Server: Received ${optimizationResult.templates?.length || 0} templates`);
@@ -208,7 +240,7 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
   process.stdout.write(`File: ${req.file ? req.file.originalname : 'No file'}\n`);
   
   try {
-    const { targetRole, fileData, options } = req.body;
+    const { targetRole, fileData, options, originalPageCount } = req.body;
     const file = req.file;
 
     // Validation - allow either file upload or direct text data
@@ -227,14 +259,35 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
     }
 
     console.log(`Processing resume optimization for role: ${targetRole}`);
+    if (originalPageCount) {
+      console.log(`📄 Original PDF page count: ${originalPageCount}`);
+    }
     if (file) {
       console.log(`File: ${file.originalname}, Size: ${file.size} bytes`);
     } else {
       console.log(`File: Direct text data, Size: ${fileData.length} characters`);
     }
 
-    // Extract text from uploaded file or use provided text data
-    const resumeText = fileData || await extractTextFromFile(file.path, file.mimetype);
+    // Enhanced text extraction with structure preservation (legacy endpoint)
+    let resumeText, fileStructure = null;
+    
+    if (fileData) {
+      // Direct text data provided
+      resumeText = fileData;
+      fileStructure = {
+        format: 'direct_text',
+        originalPageCount: originalPageCount ? parseInt(originalPageCount) : 1
+      };
+    } else {
+      // Extract from file with enhanced structure awareness
+      const extractionResult = await extractTextFromFileWithStructure(file.path, file.mimetype);
+      resumeText = extractionResult.text;
+      fileStructure = extractionResult.structure;
+      
+      console.log(`📄 [Enhanced Server] Legacy endpoint - File extraction complete:`);
+      console.log(`   - Format: ${fileStructure.format}`);
+      console.log(`   - Original pages: ${fileStructure.originalPageCount || fileStructure.estimatedPageCount}`);
+    }
     
     if (!resumeText || resumeText.trim().length === 0) {
       return res.status(400).json({
@@ -243,28 +296,52 @@ app.post('/api/optimize-resume', upload.single('resume'), async (req, res) => {
       });
     }
 
-    console.log(`Extracted ${resumeText.length} characters from resume`);
+    // Use original page count from PDF if available, otherwise from file structure
+    const actualPageCount = originalPageCount ? parseInt(originalPageCount) : 
+                           (fileStructure?.originalPageCount || fileStructure?.estimatedPageCount || 1);
 
-    // Optimize resume using Gemini AI
-    const optimizationResult = await optimizeResume(resumeText, targetRole, options || {});
+    console.log(`📄 [Enhanced Server] Legacy endpoint - Extracted ${resumeText.length} characters from ${actualPageCount} pages`);
+
+    // Optimize resume using ENHANCED AI with STRICT page preservation
+    const optimizationResult = await optimizeResumeWithPagePreservation(resumeText, targetRole, { 
+      ...options, 
+      originalPageCount: actualPageCount,
+      fileStructure: fileStructure
+    });
     // Clean up uploaded file
-    try {
-      fs.unlinkSync(file.path);
-    } catch (cleanupError) {
-      console.warn('Warning: Could not delete uploaded file:', cleanupError.message);
+    if (file) {
+      try {
+        fs.unlinkSync(file.path);
+      } catch (cleanupError) {
+        console.warn('Warning: Could not delete uploaded file:', cleanupError.message);
+      }
     }
 
-    // Log the response data to confirm both templates come from Gemini
-    console.log('📤 Sending response with templates:', optimizationResult.templates ? optimizationResult.templates.length : 'NONE');
-    console.log('📤 Template names:', optimizationResult.templates ? optimizationResult.templates.map(t => t.name) : 'NO TEMPLATES');
-    console.log('🔑 Template keys from server:', optimizationResult.templates ? optimizationResult.templates.map(t => `${t.style || 'no-style'}`) : 'NO KEYS');
+    // Enhanced logging for page preservation
+    console.log(`📤 [Enhanced Server] Sending response with templates:`, optimizationResult.templates ? optimizationResult.templates.length : 'NONE');
+    console.log(`📤 [Enhanced Server] Template names:`, optimizationResult.templates ? optimizationResult.templates.map(t => t.name) : 'NO TEMPLATES');
+    console.log(`🔑 [Enhanced Server] Template styles:`, optimizationResult.templates ? optimizationResult.templates.map(t => t.style || 'no-style') : 'NO STYLES');
     
-    // Confirm both Senior Modern and Concise Classic exist
+    // Confirm page preservation in templates
     if (optimizationResult.templates) {
+      optimizationResult.templates.forEach((template, index) => {
+        const pageCount = template.content?.originalPageCount || 'UNKNOWN';
+        const formatType = template.content?.formatType || 'UNKNOWN';
+        console.log(`📄 [Enhanced Server] Template ${index + 1} (${template.style}): ${pageCount} pages, ${formatType} format`);
+      });
+      
       const seniorModern = optimizationResult.templates.find(t => t.style === 'senior-modern');
       const conciseClassic = optimizationResult.templates.find(t => t.style === 'concise-classic');
-      console.log('🎯 Senior Modern from Gemini:', seniorModern ? '✅ YES' : '❌ NO');
-      console.log('📋 Concise Classic from Gemini:', conciseClassic ? '✅ YES' : '❌ NO');
+      console.log(`🎯 [Enhanced Server] Senior Modern template: ${seniorModern ? '✅ YES' : '❌ NO'}`);
+      console.log(`📋 [Enhanced Server] Concise Classic template: ${conciseClassic ? '✅ YES' : '❌ NO'}`);
+    }
+    
+    // Log page preservation confirmation
+    if (optimizationResult.pagePreservation) {
+      console.log(`📄 [Enhanced Server] PAGE PRESERVATION CONFIRMED:`);
+      console.log(`   - Original: ${optimizationResult.pagePreservation.originalPageCount} pages`);
+      console.log(`   - Preserved: ${optimizationResult.pagePreservation.preservedPageCount} pages`);
+      console.log(`   - Strict Preservation: ${optimizationResult.pagePreservation.strictPreservation}`);
     }
 
     // Return optimized resume
@@ -360,9 +437,11 @@ app.use((req, res) => {
 });
 
 const server = app.listen(PORT, () => {
-  console.log(`🚀 Resume Optimizer API server running on port ${PORT}`);
+  console.log(`🚀 ENHANCED Resume Optimizer API server running on port ${PORT}`);
   console.log(`📝 Health check: http://localhost:${PORT}/api/health`);
   console.log(`🤖 Gemini API Key: ${process.env.GEMINI_API_KEY ? 'Configured' : 'Missing'}`);
+  console.log(`📄 NEW FEATURE: STRICT page count preservation - 1 page in = 1 page out, 3 pages in = 3 pages out`);
+  console.log(`✨ Enhanced services loaded: File Processor, Resume Parser, Resume Optimizer`);
 });
 
 server.on('error', (error) => {

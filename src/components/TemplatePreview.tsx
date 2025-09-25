@@ -3,57 +3,149 @@ import React from 'react';
 interface TemplatePreviewProps {
   templateId: number;
   className?: string;
+  data?: any; // Optional template data to display
 }
 
-const TemplatePreview: React.FC<TemplatePreviewProps> = ({ templateId, className = "" }) => {
+const TemplatePreview: React.FC<TemplatePreviewProps> = ({ templateId, className = "", data }) => {
+  // Use provided data or fallback to default data
+  const resumeData = data || {
+    name: "John Doe",
+    contact: {
+      email: "john@email.com",
+      phone: "(555) 123-4567",
+      location: "New York, NY"
+    },
+    summary: "Experienced professional with proven track record in software development.",
+    skills: ["React", "JavaScript", "Python", "AWS", "SQL", "Docker"],
+    experience: [
+      {
+        title: "Senior Developer",
+        company: "Tech Corp",
+        dates: "2020-2023",
+        description: ["Led development projects", "Improved system performance"]
+      }
+    ],
+    education: [
+      {
+        degree: "Bachelor of Computer Science",
+        university: "University of Technology",
+        year: "2018"
+      }
+    ],
+    projects: [
+      {
+        name: "E-commerce Platform",
+        description: "Built scalable e-commerce solution",
+        technologies: ["React", "Node.js", "MongoDB"]
+      }
+    ]
+  };
+
   const getTemplatePreview = (id: number) => {
     switch (id) {
-      case 1: // Classic Professional
+      case 1: // Concise Classic (Classic Professional)
         return (
           <div className="bg-white p-3 text-xs leading-tight h-full overflow-hidden">
             {/* Header */}
-            <div className="border-b border-gray-300 pb-2 mb-2">
-              <h1 className="font-bold text-gray-900 text-sm">JOHN ANDERSON</h1>
-              <p className="text-gray-600 text-xs">Senior Software Engineer</p>
-              <div className="flex justify-between text-gray-500 text-xs mt-1">
-                <span>john.anderson@email.com</span>
-                <span>(555) 123-4567</span>
+            <div className="text-center py-2 border-b border-gray-300 mb-2">
+              <h1 className="font-bold text-gray-900 text-sm mb-1">{(resumeData.name || 'JOHN DOE').toUpperCase()}</h1>
+              <div className="flex justify-center items-center space-x-2 text-gray-600 text-xs">
+                {resumeData.contact?.email && <span>{resumeData.contact.email}</span>}
+                {resumeData.contact?.email && resumeData.contact?.phone && <span>•</span>}
+                {resumeData.contact?.phone && <span>{resumeData.contact.phone}</span>}
+                {resumeData.contact?.phone && resumeData.contact?.location && <span>•</span>}
+                {resumeData.contact?.location && <span>{resumeData.contact.location}</span>}
               </div>
             </div>
             
-            {/* Experience */}
-            <div className="mb-2">
-              <h2 className="font-semibold text-gray-800 text-xs border-b border-gray-200 mb-1">EXPERIENCE</h2>
-              <div className="space-y-1">
-                <div>
-                  <div className="flex justify-between">
-                    <span className="font-medium text-gray-800">Senior Software Engineer</span>
-                    <span className="text-gray-500">2020-Present</span>
-                  </div>
-                  <p className="text-gray-600">TechCorp Inc.</p>
-                  <ul className="text-gray-600 text-xs ml-2 mt-0.5">
-                    <li>• Led development of microservices architecture</li>
-                    <li>• Improved system performance by 40%</li>
-                  </ul>
+            {/* Professional Summary */}
+            {resumeData.summary && (
+              <div className="mb-2">
+                <h2 className="text-xs font-bold text-gray-800 mb-1 border-b border-gray-300 pb-0.5 uppercase tracking-wider">PROFESSIONAL SUMMARY</h2>
+                <p className="text-xs text-gray-700 leading-relaxed">
+                  {resumeData.summary.length > 150 ? resumeData.summary.substring(0, 150) + '...' : resumeData.summary}
+                </p>
+              </div>
+            )}
+            
+            {/* Core Skills */}
+            {resumeData.skills && resumeData.skills.length > 0 && (
+              <div className="mb-2">
+                <h2 className="text-xs font-bold text-gray-800 mb-1 border-b border-gray-300 pb-0.5 uppercase tracking-wider">CORE SKILLS</h2>
+                <div className="grid grid-cols-2 gap-1">
+                  {(Array.isArray(resumeData.skills) ? resumeData.skills : resumeData.skills.split(',').map((s: string) => s.trim())).slice(0, 6).map((skill: string, idx: number) => (
+                    <span key={idx} className="text-xs text-gray-700">• {skill}</span>
+                  ))}
                 </div>
               </div>
-            </div>
+            )}
+            
+            {/* Professional Experience */}
+            {resumeData.experience && resumeData.experience.length > 0 && (
+              <div className="mb-2">
+                <h2 className="text-xs font-bold text-gray-800 mb-1 border-b border-gray-300 pb-0.5 uppercase tracking-wider">PROFESSIONAL EXPERIENCE</h2>
+                <div className="space-y-1">
+                  {resumeData.experience.slice(0, 2).map((exp: any, idx: number) => (
+                    <div key={idx}>
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h3 className="text-xs font-semibold text-gray-900">{exp.title}</h3>
+                          <p className="text-xs font-medium text-gray-800">{exp.company}</p>
+                        </div>
+                        <span className="text-xs text-gray-600">{exp.dates || exp.duration}</span>
+                      </div>
+                      {exp.description && Array.isArray(exp.description) && (
+                        <ul className="text-gray-700 text-xs ml-2 mt-0.5 space-y-0.5">
+                          {exp.description.slice(0, 2).map((point: string, i: number) => (
+                            <li key={i}>• {point.length > 60 ? point.substring(0, 60) + '...' : point}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             
             {/* Education */}
-            <div className="mb-2">
-              <h2 className="font-semibold text-gray-800 text-xs border-b border-gray-200 mb-1">EDUCATION</h2>
-              <div className="flex justify-between">
-                <span className="text-gray-700">Bachelor of Computer Science</span>
-                <span className="text-gray-500">2018</span>
+            {resumeData.education && resumeData.education.length > 0 && (
+              <div className="mb-2">
+                <h2 className="text-xs font-bold text-gray-800 mb-1 border-b border-gray-300 pb-0.5 uppercase tracking-wider">EDUCATION</h2>
+                {resumeData.education.slice(0, 1).map((edu: any, idx: number) => (
+                  <div key={idx} className="flex justify-between items-start">
+                    <div>
+                      <div className="text-xs font-semibold text-gray-900">{edu.degree}</div>
+                      <div className="text-xs text-gray-700">{edu.university || edu.institution}</div>
+                    </div>
+                    <div className="text-xs text-gray-600">{edu.year || edu.dates}</div>
+                  </div>
+                ))}
               </div>
-              <p className="text-gray-600">University of Technology</p>
-            </div>
+            )}
             
-            {/* Skills */}
-            <div>
-              <h2 className="font-semibold text-gray-800 text-xs border-b border-gray-200 mb-1">SKILLS</h2>
-              <p className="text-gray-600">JavaScript, React, Node.js, Python, AWS</p>
-            </div>
+            {/* Projects */}
+            {resumeData.projects && resumeData.projects.length > 0 && (
+              <div>
+                <h2 className="text-xs font-bold text-gray-800 mb-1 border-b border-gray-300 pb-0.5 uppercase tracking-wider">KEY PROJECTS</h2>
+                <div className="space-y-1">
+                  {resumeData.projects.slice(0, 1).map((project: any, idx: number) => (
+                    <div key={idx}>
+                      <h3 className="font-semibold text-gray-900 text-xs">{project.name}</h3>
+                      <p className="text-xs text-gray-700 leading-relaxed">
+                        {project.description && project.description.length > 80 
+                          ? project.description.substring(0, 80) + '...' 
+                          : project.description}
+                      </p>
+                      {project.technologies && (
+                        <div className="text-xs text-gray-600">
+                          <strong>Technologies:</strong> {Array.isArray(project.technologies) ? project.technologies.join(', ') : project.technologies}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         );
         
@@ -216,57 +308,88 @@ const TemplatePreview: React.FC<TemplatePreviewProps> = ({ templateId, className
           </div>
         );
         
-      case 5: // Executive Premium
+      case 5: // Senior Modern (Executive Premium)
         return (
-          <div className="bg-gradient-to-r from-slate-50 to-gray-50 p-3 text-xs leading-tight h-full overflow-hidden">
+          <div className="bg-gradient-to-br from-slate-50 to-gray-50 p-3 text-xs leading-tight h-full overflow-hidden">
             {/* Premium Header */}
             <div className="bg-gradient-to-r from-slate-800 to-slate-700 text-white p-2 rounded mb-3 -mx-1">
-              <h1 className="font-bold text-sm">ELIZABETH HARTWELL</h1>
-              <p className="text-slate-200 text-xs">CHIEF EXECUTIVE OFFICER</p>
-              <div className="flex justify-between text-slate-300 text-xs mt-1">
-                <span>e.hartwell@executive.com</span>
-                <span>(555) 100-2000</span>
+              <h1 className="font-bold text-sm">{(resumeData.name || 'JOHN DOE').toUpperCase()}</h1>
+              <p className="text-slate-200 text-xs">
+                {resumeData.experience && resumeData.experience[0]?.title 
+                  ? resumeData.experience[0].title.toUpperCase() 
+                  : 'SOFTWARE ENGINEER'}
+              </p>
+              <div className="flex flex-wrap gap-2 text-slate-300 text-xs mt-1">
+                {resumeData.contact?.email && <span>{resumeData.contact.email}</span>}
+                {resumeData.contact?.phone && <span>{resumeData.contact.phone}</span>}
+                {resumeData.contact?.location && <span>{resumeData.contact.location}</span>}
               </div>
             </div>
             
             {/* Executive Summary */}
-            <div className="mb-3 bg-white p-2 rounded shadow-sm">
-              <h2 className="font-bold text-slate-700 text-xs mb-1">EXECUTIVE SUMMARY</h2>
-              <p className="text-gray-700 text-xs leading-relaxed">
-                Visionary CEO with 20+ years of experience scaling organizations from startup to IPO.
-              </p>
-            </div>
+            {resumeData.summary && (
+              <div className="mb-3 bg-white p-2 rounded shadow-sm border-l-4 border-slate-600">
+                <h2 className="font-bold text-slate-800 text-xs mb-1 flex items-center">
+                  <div className="w-1 h-1 bg-slate-600 rounded-full mr-1"></div>
+                  EXECUTIVE SUMMARY
+                </h2>
+                <p className="text-gray-700 text-xs leading-relaxed">
+                  {resumeData.summary.length > 120 ? resumeData.summary.substring(0, 120) + '...' : resumeData.summary}
+                </p>
+              </div>
+            )}
             
-            {/* Key Achievements */}
-            <div className="mb-3">
-              <h2 className="font-bold text-slate-700 text-xs mb-1">KEY ACHIEVEMENTS</h2>
-              <div className="grid grid-cols-2 gap-1">
-                <div className="bg-white p-1 rounded shadow-sm text-center">
-                  <p className="font-bold text-slate-800">$500M+</p>
-                  <p className="text-slate-600 text-xs">Revenue Growth</p>
-                </div>
-                <div className="bg-white p-1 rounded shadow-sm text-center">
-                  <p className="font-bold text-slate-800">15x</p>
-                  <p className="text-slate-600 text-xs">Team Scale</p>
+            {/* Core Competencies */}
+            {resumeData.skills && resumeData.skills.length > 0 && (
+              <div className="mb-3 bg-white p-2 rounded shadow-sm">
+                <h2 className="font-bold text-slate-800 text-xs mb-1 flex items-center">
+                  <div className="w-1 h-1 bg-blue-600 rounded-full mr-1"></div>
+                  CORE COMPETENCIES
+                </h2>
+                <div className="grid grid-cols-2 gap-1">
+                  {(Array.isArray(resumeData.skills) ? resumeData.skills : resumeData.skills.split(',').map((s: string) => s.trim())).slice(0, 4).map((skill: string, idx: number) => (
+                    <div key={idx} className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-center">
+                      <span className="text-xs font-medium text-slate-700">{skill}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
+            )}
             
-            {/* Leadership Experience */}
-            <div>
-              <h2 className="font-bold text-slate-700 text-xs mb-1">LEADERSHIP EXPERIENCE</h2>
-              <div className="bg-white p-2 rounded shadow-sm">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-800">Chief Executive Officer</span>
-                  <span className="text-slate-600">2020-Present</span>
+            {/* Professional Experience */}
+            {resumeData.experience && resumeData.experience.length > 0 && (
+              <div>
+                <h2 className="font-bold text-slate-800 text-xs mb-1 flex items-center">
+                  <div className="w-1 h-1 bg-green-600 rounded-full mr-1"></div>
+                  PROFESSIONAL EXPERIENCE
+                </h2>
+                <div className="bg-white p-2 rounded shadow-sm">
+                  {resumeData.experience.slice(0, 1).map((exp: any, idx: number) => (
+                    <div key={idx}>
+                      <div className="bg-slate-50 p-1 rounded mb-1">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <h3 className="text-xs font-bold text-slate-900">{exp.title}</h3>
+                            <p className="text-xs font-semibold text-slate-700">{exp.company}</p>
+                          </div>
+                          <span className="bg-slate-800 text-white px-1 py-0.5 rounded text-xs">{exp.dates || exp.duration}</span>
+                        </div>
+                      </div>
+                      {exp.description && Array.isArray(exp.description) && (
+                        <ul className="text-slate-600 text-xs ml-1 mt-1 space-y-0.5">
+                          {exp.description.slice(0, 2).map((point: string, i: number) => (
+                            <li key={i} className="flex items-start">
+                              <span className="text-slate-600 mr-1 font-bold">▸</span>
+                              <span>{point.length > 50 ? point.substring(0, 50) + '...' : point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                <p className="text-slate-700 font-medium">InnovaTech Solutions</p>
-                <ul className="text-slate-600 text-xs ml-2 mt-0.5">
-                  <li>• Achieved 300% revenue growth</li>
-                  <li>• Expanded to 12 global markets</li>
-                </ul>
               </div>
-            </div>
+            )}
           </div>
         );
         
@@ -448,7 +571,7 @@ const TemplatePreview: React.FC<TemplatePreviewProps> = ({ templateId, className
   };
 
   return (
-    <div className={`${className} rounded-xl overflow-hidden shadow-sm border border-gray-200`}>
+    <div className={`template-preview ${className} rounded-xl overflow-hidden shadow-sm border border-gray-200`}>
       {getTemplatePreview(templateId)}
     </div>
   );

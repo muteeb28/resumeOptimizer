@@ -1,39 +1,318 @@
+import React from 'react';
 
-import { useEffect } from 'react';
+// Multi-page resume utilities
+interface PageContent {
+  pageNumber: number;
+  sections: string[];
+  content: {
+    header?: any;
+    summary?: string;
+    experience?: any[];
+    education?: any[];
+    skills?: any[];
+    projects?: any[];
+    certifications?: any[];
+    awards?: any[];
+  };
+}
 
-// Helper function to trim content for Concise Classic template
+// Improved content size estimation for page break decisions
+function estimateContentSize(data: any): number {
+  let size = 0;
+  
+  // Header and contact info (fixed size)
+  size += 100;
+  
+  // Summary section
+  if (data.summary) {
+    size += Math.min(data.summary.length / 4, 150); // More accurate character-to-space ratio
+  }
+  
+  // Skills section (compact)
+  if (data.skills?.length) {
+    size += Math.min(data.skills.length * 10, 120); // Skills are typically compact
+  }
+  
+  // Experience section (major space consumer)
+  if (data.experience?.length) {
+    data.experience.forEach((exp: any) => {
+      size += 80; // Job header with company, title, dates
+      if (exp.description?.length) {
+        // Each bullet point takes more space
+        size += exp.description.length * 20;
+      }
+    });
+  }
+  
+  // Education section
+  if (data.education?.length) {
+    size += data.education.length * 50;
+  }
+  
+  // Projects section
+  if (data.projects?.length) {
+    data.projects.forEach((proj: any) => {
+      size += 70; // Project header
+      if (proj.description) size += proj.description.length / 3;
+      if (proj.technologies) size += 30; // Technology tags
+    });
+  }
+  
+  // Certifications section
+  if (data.certifications?.length) {
+    size += data.certifications.length * 15;
+  }
+  
+  // Other sections
+  if (data.awards?.length) size += data.awards.length * 30;
+  
+  console.log(`📄 Content size estimation: ${size} units`);
+  return size;
+}
+
+// Determine if resume needs multiple pages based on content analysis and original page count
+function shouldUseMultiPage(data: any): boolean {
+  const contentSize = estimateContentSize(data);
+  const singlePageCapacity = 1000; // Conservative single-page capacity
+  
+  // Check explicit multi-page indicators from backend
+  const hasMultiPageFlag = data.formatType === 'multi_page';
+  const hasOriginalPageCount = data.pageCount && data.pageCount > 1;
+  
+  // If we have original page count > 1, respect it
+  if (hasOriginalPageCount) {
+    console.log(`📄 Respecting original page count: ${data.pageCount} pages`);
+    return true;
+  }
+  
+  // Content-based detection
+  const hasLargeContent = contentSize > singlePageCapacity;
+  const hasLongExperience = data.experience?.length > 4;
+  const hasMultipleLargeSections = [
+    data.experience?.length > 3,
+    data.projects?.length > 2,
+    data.certifications?.length > 5,
+    data.summary?.length > 400
+  ].filter(Boolean).length > 2;
+  
+  const isMultiPage = hasMultiPageFlag || hasLargeContent || (hasLongExperience && hasMultipleLargeSections);
+  
+  console.log(`📄 Multi-page analysis:`, {
+    contentSize,
+    singlePageCapacity,
+    hasMultiPageFlag,
+    hasOriginalPageCount,
+    originalPageCount: data.pageCount,
+    hasLargeContent,
+    hasLongExperience,
+    hasMultipleLargeSections,
+    decision: isMultiPage ? 'MULTI-PAGE' : 'SINGLE-PAGE'
+  });
+  
+  return isMultiPage;
+}
+
+// Intelligently split resume content across multiple pages
+function splitContentIntoPages(data: any): PageContent[] {
+  const pages: PageContent[] = [];
+  
+  // Determine target page count from original or default to 3
+  const targetPages = data.pageCount && data.pageCount > 1 ? data.pageCount : 3;
+  
+  // Calculate capacity per page based on target page count
+  const totalContentSize = estimateContentSize(data);
+  const pageCapacity = Math.max(600, Math.ceil(totalContentSize / targetPages)); // At least 600 capacity per page
+  
+  let currentPageSize = 0;
+  let pageNumber = 1;
+  
+  console.log(`📄 Starting content split for ${data.name || 'Unknown'}`);
+  console.log(`📄 Target pages: ${targetPages}, Total content size: ${totalContentSize}, Page capacity: ${pageCapacity}`);
+  
+  // Initialize first page with header
+  let currentPage: PageContent = {
+    pageNumber: 1,
+    sections: ['header'],
+    content: {
+      header: { 
+        name: data.name,
+        contact: data.contact
+      }
+    }
+  };
+  currentPageSize += 100; // Header size
+  
+  // Add summary to first page if it fits
+  if (data.summary) {
+    const summarySize = Math.min(data.summary.length / 4, 150);
+    if (currentPageSize + summarySize < pageCapacity * 0.8) {
+      currentPage.content.summary = data.summary;
+      currentPage.sections.push('summary');
+      currentPageSize += summarySize;
+      console.log(`📄 Added summary to page 1 (size: ${summarySize})`);
+    }
+  }
+  
+  // Add skills to first page if they fit
+  if (data.skills?.length) {
+    const skillsSize = Math.min(data.skills.length * 10, 120);
+    if (currentPageSize + skillsSize < pageCapacity * 0.8) {
+      currentPage.content.skills = data.skills;
+      currentPage.sections.push('skills');
+      currentPageSize += skillsSize;
+      console.log(`📄 Added skills to page 1 (size: ${skillsSize})`);
+    }
+  }
+  
+  // Process experience section (most complex)
+  if (data.experience?.length) {
+    let experienceForCurrentPage: any[] = [];
+    
+    for (const exp of data.experience) {
+      const expSize = 80 + (exp.description?.length || 0) * 20;
+      
+      // If adding this experience would exceed capacity, start new page
+      if (currentPageSize + expSize > pageCapacity && experienceForCurrentPage.length > 0) {
+        // Save current experience to current page
+        if (experienceForCurrentPage.length > 0) {
+          currentPage.content.experience = experienceForCurrentPage;
+          currentPage.sections.push('experience');
+          console.log(`📄 Added ${experienceForCurrentPage.length} experience items to page ${currentPage.pageNumber}`);
+        }
+        pages.push(currentPage);
+        
+        // Start new page
+        pageNumber++;
+        currentPage = {
+          pageNumber,
+          sections: ['header'],
+          content: {
+            header: { 
+              name: data.name,
+              contact: data.contact,
+              pageNumber
+            }
+          }
+        };
+        currentPageSize = 100;
+        experienceForCurrentPage = [];
+        console.log(`📄 Started new page ${pageNumber}`);
+      }
+      
+      experienceForCurrentPage.push(exp);
+      currentPageSize += expSize;
+    }
+    
+    // Add remaining experience to current page
+    if (experienceForCurrentPage.length > 0) {
+      currentPage.content.experience = experienceForCurrentPage;
+      currentPage.sections.push('experience');
+      console.log(`📄 Added ${experienceForCurrentPage.length} remaining experience items to page ${currentPage.pageNumber}`);
+    }
+  }
+  
+  // Process remaining sections
+  const remainingSections = [
+    { key: 'education', data: data.education, sizePerItem: 50 },
+    { key: 'projects', data: data.projects, sizePerItem: 80 },
+    { key: 'certifications', data: data.certifications, sizePerItem: 15 }
+  ];
+  
+  for (const { key, data: sectionData, sizePerItem } of remainingSections) {
+    if (sectionData?.length) {
+      const sectionSize = Math.min(sectionData.length * sizePerItem, 200);
+      
+      // If section won't fit on current page, start new page
+      if (currentPageSize + sectionSize > pageCapacity) {
+        pages.push(currentPage);
+        pageNumber++;
+        currentPage = {
+          pageNumber,
+          sections: ['header'],
+          content: {
+            header: { 
+              name: data.name,
+              contact: data.contact,
+              pageNumber
+            }
+          }
+        };
+        currentPageSize = 100;
+        console.log(`📄 Started new page ${pageNumber} for ${key}`);
+      }
+      
+      (currentPage.content as any)[key] = sectionData;
+      currentPage.sections.push(key);
+      currentPageSize += sectionSize;
+      console.log(`📄 Added ${key} to page ${currentPage.pageNumber} (size: ${sectionSize})`);
+    }
+  }
+  
+  // Add final page
+  pages.push(currentPage);
+  
+  console.log(`📄 Content split complete: ${pages.length} pages`);
+  pages.forEach((page, idx) => {
+    console.log(`📄 Page ${idx + 1}: [${page.sections.join(', ')}]`);
+  });
+  
+  return pages;
+}
+
+// Helper function to trim content for Concise Classic template - Less aggressive for multi-page content
 const trimForConciseClassic = (sections: any) => {
+  console.log('✂️ [trimForConciseClassic] Starting trim process for:', {
+    inputKeys: sections ? Object.keys(sections) : [],
+    experienceCount: Array.isArray(sections?.experience) ? sections.experience.length : 0,
+    skillsCount: Array.isArray(sections?.skills) ? sections.skills.length : 0,
+    summaryLength: sections?.summary?.length || 0,
+    isMultiPage: sections?.formatType === 'multi_page'
+  });
+  
   const trimmed = { ...sections };
   
-  // Short summary (first 2 sentences or 150 chars max)
+  // Check if this is multi-page content - if so, be less aggressive
+  const isMultiPage = sections?.formatType === 'multi_page' || sections?.pageCount > 1;
+  
+  // Less aggressive summary trimming for multi-page
   if (trimmed.summary) {
     const sentences = trimmed.summary.split(/[.!?]+/);
-    if (sentences.length > 2) {
-      trimmed.summary = sentences.slice(0, 2).join('. ').trim() + '.';
+    const maxSentences = isMultiPage ? 6 : 4; // More sentences for multi-page
+    const maxChars = isMultiPage ? 500 : 300; // More characters for multi-page
+    
+    if (sentences.length > maxSentences) {
+      trimmed.summary = sentences.slice(0, maxSentences).join('. ').trim() + '.';
     }
-    if (trimmed.summary.length > 150) {
-      trimmed.summary = trimmed.summary.substring(0, 150).trim() + '...';
+    if (trimmed.summary.length > maxChars) {
+      trimmed.summary = trimmed.summary.substring(0, maxChars).trim() + '...';
     }
   }
   
-  // Top 12 skills only
+  // More skills for multi-page content
   if (trimmed.skills && Array.isArray(trimmed.skills)) {
-    trimmed.skills = trimmed.skills.slice(0, 12);
+    const maxSkills = isMultiPage ? 20 : 16;
+    trimmed.skills = trimmed.skills.slice(0, maxSkills);
   }
   
-  // Max 3 jobs with 3 bullets each
+  // More experience entries and bullets for multi-page
   if (trimmed.experience && Array.isArray(trimmed.experience)) {
-    trimmed.experience = trimmed.experience.slice(0, 3).map((exp: any) => ({
+    const maxJobs = isMultiPage ? 8 : 5; // More jobs for multi-page
+    const maxBullets = isMultiPage ? 6 : 5; // More bullets per job for multi-page
+    
+    trimmed.experience = trimmed.experience.slice(0, maxJobs).map((exp: any) => ({
       ...exp,
-      description: Array.isArray(exp.description) ? exp.description.slice(0, 3) : exp.description
+      description: Array.isArray(exp.description) ? exp.description.slice(0, maxBullets) : exp.description
     }));
   }
   
-  // Max 2 projects with 2 bullets each
+  // More projects for multi-page
   if (trimmed.projects && Array.isArray(trimmed.projects)) {
-    trimmed.projects = trimmed.projects.slice(0, 2).map((project: any) => ({
+    const maxProjects = isMultiPage ? 4 : 2;
+    const maxProjBullets = isMultiPage ? 3 : 2;
+    
+    trimmed.projects = trimmed.projects.slice(0, maxProjects).map((project: any) => ({
       ...project,
-      description: Array.isArray(project.description) ? project.description.slice(0, 2) : project.description
+      description: Array.isArray(project.description) ? project.description.slice(0, maxProjBullets) : project.description
     }));
   }
   
@@ -42,58 +321,351 @@ const trimForConciseClassic = (sections: any) => {
     trimmed.education = trimmed.education.map((edu: any) => ({
       university: edu.university || edu.institution,
       degree: edu.degree,
-      year: edu.year || edu.dates
-      // Remove GPA, honors, coursework details for concise version
+      year: edu.year || edu.dates,
+      location: edu.location // Keep location for multi-page
     }));
   }
   
-  // Certifications - keep all but preserve object structure for rendering
+  // Certifications - keep more for multi-page
   if (trimmed.certifications && Array.isArray(trimmed.certifications)) {
+    const maxCerts = isMultiPage ? 12 : 8; // More certifications for multi-page
+    trimmed.certifications = trimmed.certifications.slice(0, maxCerts);
+    
     console.log('✂️ [trimForConciseClassic] Certifications preserved:', {
       count: trimmed.certifications.length,
-      data: trimmed.certifications
+      maxAllowed: maxCerts,
+      isMultiPage
     });
-    // Keep original structure - don't convert to strings for Concise Classic
-    // The rendering logic will handle both objects and strings
   } else {
     console.log('⚠️ [trimForConciseClassic] No certifications to preserve:', trimmed.certifications);
   }
   
-  // Remove optional sections for concise version
-  delete trimmed.publications;
-  delete trimmed.awards;
-  delete trimmed.coursework;
-  delete trimmed.volunteer;
-  delete trimmed.languages;
-  delete trimmed.patents;
-  delete trimmed.honors;
+  // For multi-page, keep some optional sections
+  if (!isMultiPage) {
+    delete trimmed.publications;
+    delete trimmed.awards;
+    delete trimmed.coursework;
+    delete trimmed.volunteer;
+    delete trimmed.languages;
+    delete trimmed.patents;
+    delete trimmed.honors;
+  }
+  
+  console.log('✂️ [trimForConciseClassic] Finished trim process:', {
+    outputKeys: Object.keys(trimmed),
+    experienceCount: Array.isArray(trimmed?.experience) ? trimmed.experience.length : 0,
+    skillsCount: Array.isArray(trimmed?.skills) ? trimmed.skills.length : 0,
+    summaryLength: trimmed?.summary?.length || 0,
+    certificationsCount: Array.isArray(trimmed?.certifications) ? trimmed.certifications.length : 0,
+    projectsCount: Array.isArray(trimmed?.projects) ? trimmed.projects.length : 0,
+    isMultiPage,
+    trimStrategy: isMultiPage ? 'LESS_AGGRESSIVE' : 'STANDARD'
+  });
   
   return trimmed;
 };
 
-// Helper function to log section counts for debugging
-const logSectionCounts = (data: any, templateName: string) => {
-  const counts = {
-    name: data.name ? 1 : 0,
-    contact: data.contact ? Object.keys(data.contact).filter(k => data.contact[k]).length : 0,
-    summary: data.summary ? 1 : 0,
-    skills: Array.isArray(data.skills) ? data.skills.length : 0,
-    experience: Array.isArray(data.experience) ? data.experience.length : 0,
-    education: Array.isArray(data.education) ? data.education.length : 0,
-    projects: Array.isArray(data.projects) ? data.projects.length : 0,
-    certifications: Array.isArray(data.certifications) ? data.certifications.length : 0,
-    publications: Array.isArray(data.publications) ? data.publications.length : 0,
-    awards: Array.isArray(data.awards) ? data.awards.length : 0,
-    coursework: Array.isArray(data.coursework) ? data.coursework.length : 0,
-    volunteer: Array.isArray(data.volunteer) ? data.volunteer.length : 0,
-    languages: Array.isArray(data.languages) ? data.languages.length : 0,
-    patents: Array.isArray(data.patents) ? data.patents.length : 0
-  };
+// Multi-page resume component
+const MultiPageResumeTemplate = ({ data, pages, templateStyle }: { data: any, pages: PageContent[], templateStyle: string }) => {
+  const shouldShowBadge = data.metadata?.source === 'gemini' && data.isOptimized === true;
+  const isSeniorModern = templateStyle === 'senior-modern';
+  
+  return (
+    <div className="multi-page-resume">
+      {pages.map((page, pageIndex) => (
+        <div 
+          key={pageIndex} 
+          className={`a4-page page-break-after ${isSeniorModern ? 'bg-gradient-to-br from-slate-50 to-gray-50' : 'bg-white'}`}
+        >
+          {/* Gemini Badge on first page */}
+          {shouldShowBadge && page.pageNumber === 1 && (
+            <div className="absolute top-4 right-4 z-10">
+              <div className="bg-gradient-to-r from-blue-500 to-purple-600 text-white px-3 py-1 rounded-full text-xs font-medium shadow-lg">
+                ✨ AI Optimized
+              </div>
+            </div>
+          )}
+          
+          {/* Page Header */}
+          {page.content.header && (
+            <div className={isSeniorModern ? 
+              "bg-gradient-to-r from-slate-800 to-slate-700 text-white px-6 py-4 mb-4" : 
+              "text-center py-3 border-b border-gray-300 mb-3"
+            }>
+              {page.pageNumber === 1 ? (
+                // First page - full header
+                <>
+                  <h1 className={isSeniorModern ? "text-2xl font-bold mb-3 tracking-wide" : "text-xl font-bold text-gray-900 mb-2"}>
+                    {page.content.header.name}
+                  </h1>
+                  <div className={isSeniorModern ? 
+                    "flex flex-wrap gap-6 text-sm text-slate-200" : 
+                    "flex justify-center items-center space-x-4 text-sm text-gray-600 flex-wrap"
+                  }>
+                    {data.contact?.email && <span>{data.contact.email}</span>}
+                    {!isSeniorModern && data.contact?.phone && <><span>•</span><span>{data.contact.phone}</span></>}
+                    {isSeniorModern && data.contact?.phone && <span>{data.contact.phone}</span>}
+                    {!isSeniorModern && data.contact?.location && <><span>•</span><span>{data.contact.location}</span></>}
+                    {isSeniorModern && data.contact?.location && <span>{data.contact.location}</span>}
+                  </div>
+                </>
+              ) : (
+                // Continuation pages - minimal header
+                <div className={isSeniorModern ? 
+                  "flex justify-between items-center" : 
+                  "flex justify-between items-center text-gray-900"
+                }>
+                  <h2 className={isSeniorModern ? "text-lg font-bold" : "text-lg font-bold"}>
+                    {page.content.header.name}
+                  </h2>
+                  <span className={isSeniorModern ? "text-slate-200" : "text-gray-600"}>
+                    Page {page.pageNumber}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          
+          {/* Page Content */}
+          <div className="a4-content space-y-4 px-6 pb-6">
+            
+            {/* Summary Section */}
+            {page.content.summary && (
+              <div className={isSeniorModern ? 
+                "bg-white p-4 rounded-lg shadow-sm border-l-4 border-slate-600" : 
+                ""
+              }>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-3 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-2 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-slate-600 rounded-full mr-3"></div>}
+                  {isSeniorModern ? 'EXECUTIVE SUMMARY' : 'PROFESSIONAL SUMMARY'}
+                </h2>
+                <p className={isSeniorModern ? 
+                  "text-sm text-gray-700 leading-relaxed" : 
+                  "text-sm text-gray-700 leading-relaxed"
+                }>
+                  {page.content.summary}
+                </p>
+              </div>
+            )}
+            
+            {/* Skills Section */}
+            {page.content.skills && (
+              <div className={isSeniorModern ? "bg-white p-6 rounded-lg shadow-sm" : ""}>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-4 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-blue-600 rounded-full mr-3"></div>}
+                  {isSeniorModern ? 'CORE COMPETENCIES' : 'CORE SKILLS'}
+                </h2>
+                <div className={isSeniorModern ? "grid grid-cols-2 md:grid-cols-3 gap-3" : "grid grid-cols-2 md:grid-cols-3 gap-2"}>
+                  {(Array.isArray(page.content.skills) ? page.content.skills : page.content.skills.split(',').map((s: string) => s.trim())).map((skill: string, idx: number) => (
+                    isSeniorModern ? (
+                      <div key={idx} className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-center">
+                        <span className="text-sm font-medium text-slate-700">{skill}</span>
+                      </div>
+                    ) : (
+                      <span key={idx} className="text-sm text-gray-700">• {skill}</span>
+                    )
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Experience Section */}
+            {page.content.experience && (
+              <div className={isSeniorModern ? "bg-white p-6 rounded-lg shadow-sm" : ""}>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-6 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-green-600 rounded-full mr-3"></div>}
+                  PROFESSIONAL EXPERIENCE
+                </h2>
+                <div className={isSeniorModern ? "space-y-8" : "space-y-4"}>
+                  {page.content.experience.map((exp: any, idx: number) => (
+                    <div key={idx} className={isSeniorModern ? "relative" : ""}>
+                      <div className={isSeniorModern ? 
+                        "flex justify-between items-start mb-3 bg-slate-50 p-4 rounded-lg" : 
+                        "flex justify-between items-start mb-2"
+                      }>
+                        <div className="flex-1">
+                          <h3 className={isSeniorModern ? 
+                            "text-base font-bold text-slate-900 mb-1" : 
+                            "text-sm font-semibold text-gray-900"
+                          }>
+                            {exp.title}
+                          </h3>
+                          <p className={isSeniorModern ? 
+                            "text-sm font-semibold text-slate-700 mb-1" : 
+                            "text-sm font-medium text-gray-800"
+                          }>
+                            {exp.company}
+                          </p>
+                          {exp.location && (
+                            <p className={isSeniorModern ? 
+                              "text-sm text-slate-600" : 
+                              "text-xs text-gray-600"
+                            }>
+                              {exp.location}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <span className={isSeniorModern ? 
+                            "bg-slate-800 text-white px-3 py-1 rounded text-sm font-medium" : 
+                            "text-xs text-gray-600"
+                          }>
+                            {exp.dates || exp.duration}
+                          </span>
+                        </div>
+                      </div>
+                      {exp.description && Array.isArray(exp.description) && (
+                        <ul className={isSeniorModern ? "space-y-2 ml-4" : "ml-4 space-y-1"}>
+                          {exp.description.map((point: string, i: number) => (
+                            <li key={i} className={isSeniorModern ? 
+                              "text-sm text-gray-700 leading-relaxed flex items-start" : 
+                              "text-sm text-gray-700"
+                            }>
+                              <span className={isSeniorModern ? 
+                                "text-slate-600 mr-3 mt-1.5 font-bold" : ""
+                              }>
+                                {isSeniorModern ? "▸" : "•"}
+                              </span>
+                              <span>{point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Education Section */}
+            {page.sections.includes('education') && page.content.education && (
+              <div className={isSeniorModern ? "bg-white p-6 rounded-lg shadow-sm" : ""}>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-4 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-purple-600 rounded-full mr-3"></div>}
+                  EDUCATION
+                </h2>
+                <div className={isSeniorModern ? "space-y-4" : "space-y-2"}>
+                  {page.content.education.map((edu: any, idx: number) => (
+                    <div key={idx} className={isSeniorModern ? "bg-slate-50 p-4 rounded-lg" : "flex justify-between items-start"}>
+                      <div>
+                        <div className={isSeniorModern ? 
+                          "font-bold text-slate-900 text-sm mb-1" : 
+                          "text-sm font-semibold text-gray-900"
+                        }>
+                          {edu.degree}
+                        </div>
+                        <div className={isSeniorModern ? 
+                          "text-slate-700 text-sm font-medium mb-1" : 
+                          "text-sm text-gray-700"
+                        }>
+                          {edu.university || edu.institution}
+                        </div>
+                        {isSeniorModern && (
+                          <p className="text-slate-600 text-sm">{edu.dates || edu.year}</p>
+                        )}
+                      </div>
+                      {!isSeniorModern && (
+                        <div className="text-xs text-gray-600">{edu.year || edu.dates}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Projects Section */}
+            {page.sections.includes('projects') && page.content.projects && (
+              <div className={isSeniorModern ? "bg-white p-6 rounded-lg shadow-sm" : ""}>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-4 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-indigo-600 rounded-full mr-3"></div>}
+                  KEY PROJECTS
+                </h2>
+                <div className={isSeniorModern ? "space-y-4" : "space-y-3"}>
+                  {page.content.projects.map((project: any, idx: number) => (
+                    <div key={idx} className={isSeniorModern ? "border-l-4 border-indigo-500 pl-4 bg-indigo-50 p-4 rounded-r-lg" : ""}>
+                      <h3 className={isSeniorModern ? "font-bold text-slate-900 mb-2 text-sm" : "font-semibold text-gray-900 text-sm mb-1"}>{project.name}</h3>
+                      {project.description && (
+                        <p className="text-sm text-gray-700 leading-relaxed mb-2">{project.description}</p>
+                      )}
+                      {project.technologies && (
+                        <div className={isSeniorModern ? "flex flex-wrap gap-1 mt-2" : "text-xs text-gray-600"}>
+                          {isSeniorModern ? (
+                            (Array.isArray(project.technologies) ? project.technologies : project.technologies.split(',').map((t: string) => t.trim())).map((tech: string, techIdx: number) => (
+                              <span key={techIdx} className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded">
+                                {tech}
+                              </span>
+                            ))
+                          ) : (
+                            <><strong>Technologies:</strong> {Array.isArray(project.technologies) ? project.technologies.join(', ') : project.technologies}</>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Certifications Section */}
+            {page.sections.includes('certifications') && page.content.certifications && (
+              <div className={isSeniorModern ? "bg-white p-6 rounded-lg shadow-sm" : ""}>
+                <h2 className={isSeniorModern ? 
+                  "text-lg font-bold text-slate-800 mb-4 flex items-center" : 
+                  "text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider"
+                }>
+                  {isSeniorModern && <div className="w-2 h-2 bg-orange-600 rounded-full mr-3"></div>}
+                  CERTIFICATIONS
+                </h2>
+                <div className={isSeniorModern ? "grid grid-cols-1 md:grid-cols-2 gap-3" : "grid grid-cols-1 md:grid-cols-2 gap-2"}>
+                  {page.content.certifications.map((cert: any, idx: number) => {
+                    let certName = '';
+                    let certDate = '';
 
-  console.log(`📊 [${templateName}] Section counts:`, counts);
-  console.log(`📊 [${templateName}] Source: ${data.source || 'unknown'}, Optimized: ${data.isOptimized || false}`);
+                    if (typeof cert === 'string') {
+                      certName = cert;
+                    } else if (cert && typeof cert === 'object') {
+                      certName = cert.name || cert.title || String(cert);
+                      certDate = cert.date || '';
+                    } else {
+                      certName = String(cert);
+                    }
 
-  return counts;
+                    return isSeniorModern ? (
+                      <div key={idx} className="bg-orange-50 border border-orange-200 rounded-md p-3 flex items-center">
+                        <div className="w-3 h-3 bg-orange-500 rounded-full mr-3 flex-shrink-0"></div>
+                        <div className="flex-1">
+                          <span className="text-sm font-medium text-slate-700">{certName}</span>
+                          {certDate && <div className="text-xs text-slate-500 mt-1">{certDate}</div>}
+                        </div>
+                      </div>
+                    ) : (
+                      <span key={idx} className="text-sm text-gray-700">• {certName}</span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 };
 
 const ResumeTemplate2 = ({ data }: { data: any }) => {
@@ -103,60 +675,75 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
   console.log('📝 [ResumeTemplate2] Incoming data:', {
     dataExists: !!data,
     dataKeys: data ? Object.keys(data) : [],
+    name: data?.name,
+    contactKeys: data?.contact ? Object.keys(data.contact) : [],
+    summaryLength: data?.summary?.length || 0,
+    skillsCount: Array.isArray(data?.skills) ? data.skills.length : 0,
+    experienceCount: Array.isArray(data?.experience) ? data.experience.length : 0,
+    educationCount: Array.isArray(data?.education) ? data.education.length : 0,
+    certificationsCount: Array.isArray(data?.certifications) ? data.certifications.length : 0,
     certificationsRaw: data?.certifications,
     certificationsType: typeof data?.certifications,
-    certificationsIsArray: Array.isArray(data?.certifications),
-    certificationsLength: data?.certifications?.length,
-    dataStructure: data
+    certificationsIsArray: Array.isArray(data?.certifications)
   });
-
-  // More detailed certification debugging
-  if (data?.certifications) {
-    console.log('🎓 [ResumeTemplate2] DETAILED CERTIFICATION DEBUG:', {
-      certifications: data.certifications,
-      firstCert: data.certifications[0],
-      certCount: data.certifications.length,
-      allCertTypes: data.certifications.map((c: any) => typeof c)
-    });
-  } else {
-    console.log('🚫 [ResumeTemplate2] NO CERTIFICATIONS FOUND in data:', Object.keys(data || {}));
-  }
-
+  
   // Determine template style
   const isSeniorModern = data.style === 'senior-modern' ||
-                         (data.name && data.name.includes('Senior Modern')) ||
-                         (data.description && data.description.includes('Senior'));
+                         (data.templateName && data.templateName.includes('Senior Modern')) ||
+                         (data.name && data.name.includes('Senior Modern'));
 
   const isConciseClassic = data.style === 'concise-classic' ||
+                          (data.templateName && data.templateName.includes('Concise Classic')) ||
                           (data.name && data.name.includes('Concise Classic'));
 
   console.log('🎨 [ResumeTemplate2] Template style detection:', {
     dataStyle: data.style,
     dataName: data.name,
-    dataDescription: data.description,
+    templateName: data.templateName,
     isSeniorModern,
-    isConciseClassic,
-    willUseFallback: !isSeniorModern && !isConciseClassic
+    isConciseClassic
   });
 
   // Apply trimming for Concise Classic
   const processedData = isConciseClassic ? trimForConciseClassic(data) : data;
 
-  // Log section counts for debugging (only when data changes)
-  const templateName = isSeniorModern ? 'Senior Modern' : isConciseClassic ? 'Concise Classic' : 'Original';
-
-  useEffect(() => {
-    if (processedData) {
-      logSectionCounts(processedData, templateName);
-    }
-  }, [processedData, templateName]);
-  
   // Check if we should show the Gemini badge
   const shouldShowBadge = data.metadata?.source === 'gemini' && data.isOptimized === true;
 
+  // Multi-page detection and handling
+  const isMultiPage = shouldUseMultiPage(processedData);
+  console.log(`📄 [ResumeTemplate2] Multi-page detection: ${isMultiPage ? 'YES' : 'NO'}`);
+  console.log(`📄 [ResumeTemplate2] Processed data:`, {
+    name: processedData.name,
+    templateName: processedData.templateName,
+    formatType: processedData.formatType,
+    pageCount: processedData.pageCount,
+    experienceCount: processedData.experience?.length,
+    isConciseClassic,
+    isSeniorModern
+  });
+  
+  if (isMultiPage) {
+    const pages = splitContentIntoPages(processedData);
+    const templateStyle = isSeniorModern ? 'senior-modern' : isConciseClassic ? 'concise-classic' : 'original';
+    
+    console.log(`📄 [ResumeTemplate2] Rendering multi-page resume with ${pages.length} pages (style: ${templateStyle})`);
+    console.log(`📄 [ResumeTemplate2] Pages content:`, pages.map(p => `Page ${p.pageNumber}: [${p.sections.join(', ')}]`));
+    
+    return (
+      <div className="multi-page-resume">
+        <MultiPageResumeTemplate 
+          data={processedData} 
+          pages={pages} 
+          templateStyle={templateStyle} 
+        />
+      </div>
+    );
+  }
+
   if (isSeniorModern) {
     return (
-      <div className="w-full bg-gradient-to-br from-slate-50 to-gray-50" style={{ minHeight: 'auto', height: 'auto', overflow: 'visible' }}>
+      <div className="a4-page bg-gradient-to-br from-slate-50 to-gray-50">
         {/* Gemini Badge for Senior Modern */}
         {shouldShowBadge && (
           <div className="absolute top-4 right-4 z-10">
@@ -165,22 +752,23 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
             </div>
           </div>
         )}
+        
         {/* Senior Modern Header */}
-        <div className="bg-gradient-to-r from-slate-800 to-slate-700 text-white px-8 py-8 mb-6">
-          <h1 className="text-2xl font-bold mb-3 tracking-wide">{data.name}</h1>
+        <div className="bg-gradient-to-r from-slate-800 to-slate-700 text-white px-6 py-5 mb-4">
+          <h1 className="text-2xl font-bold mb-3 tracking-wide">{processedData.name}</h1>
           <div className="flex flex-wrap gap-6 text-sm text-slate-200">
-            {data.contact?.email && <span>{data.contact.email}</span>}
-            {data.contact?.phone && <span>{data.contact.phone}</span>}
-            {data.contact?.location && <span>{data.contact.location}</span>}
-            {data.contact?.linkedin && <span>LinkedIn: {data.contact.linkedin}</span>}
+            {processedData.contact?.email && <span>{processedData.contact.email}</span>}
+            {processedData.contact?.phone && <span>{processedData.contact.phone}</span>}
+            {processedData.contact?.location && <span>{processedData.contact.location}</span>}
+            {processedData.contact?.linkedin && <span>LinkedIn: {processedData.contact.linkedin}</span>}
           </div>
         </div>
 
-        <div className="px-8 pb-2 space-y-8">
+        <div className="a4-content space-y-4 px-6 pb-6">
           {/* Executive Summary */}
           {processedData.summary && (
-            <div className="bg-white p-6 rounded-lg shadow-sm border-l-4 border-slate-600">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
+            <div className="bg-white p-4 rounded-lg shadow-sm border-l-4 border-slate-600">
+              <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center">
                 <div className="w-2 h-2 bg-slate-600 rounded-full mr-3"></div>
                 EXECUTIVE SUMMARY
               </h2>
@@ -190,8 +778,8 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
 
           {/* Core Competencies - Enhanced Skills Section */}
           {processedData.skills && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
+            <div className="bg-white p-4 rounded-lg shadow-sm">
+              <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center">
                 <div className="w-2 h-2 bg-blue-600 rounded-full mr-3"></div>
                 CORE COMPETENCIES
               </h2>
@@ -206,14 +794,14 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Professional Experience - Enhanced Layout */}
-          {processedData?.experience && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-6 flex items-center">
+          {processedData.experience && Array.isArray(processedData.experience) && (
+            <div className="bg-white p-4 rounded-lg shadow-sm">
+              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
                 <div className="w-2 h-2 bg-green-600 rounded-full mr-3"></div>
                 PROFESSIONAL EXPERIENCE
               </h2>
               <div className="space-y-8">
-                {processedData?.experience?.map((exp: any, idx: number) => (
+                {processedData.experience.map((exp: any, idx: number) => (
                   <div key={idx} className="relative">
                     <div className="flex justify-between items-start mb-3 bg-slate-50 p-4 rounded-lg">
                       <div className="flex-1">
@@ -225,14 +813,16 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
                         <span className="bg-slate-800 text-white px-3 py-1 rounded text-sm font-medium">{exp.dates}</span>
                       </div>
                     </div>
-                    <ul className="space-y-2 ml-4">
-                      {exp?.description?.map((point: string, i: number) => (
-                        <li key={i} className="text-sm text-gray-700 leading-relaxed flex items-start">
-                          <span className="text-slate-600 mr-3 mt-1.5 font-bold">▸</span>
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {exp.description && Array.isArray(exp.description) && (
+                      <ul className="space-y-2 ml-4">
+                        {exp.description.map((point: string, i: number) => (
+                          <li key={i} className="text-sm text-gray-700 leading-relaxed flex items-start">
+                            <span className="text-slate-600 mr-3 mt-1.5 font-bold">▸</span>
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 ))}
               </div>
@@ -240,17 +830,17 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Education */}
-          {processedData.education && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
+          {processedData.education && Array.isArray(processedData.education) && (
+            <div className="bg-white p-4 rounded-lg shadow-sm">
+              <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center">
                 <div className="w-2 h-2 bg-purple-600 rounded-full mr-3"></div>
                 EDUCATION
               </h2>
               <div className="space-y-4">
-                {processedData.education?.map((edu: any, idx: number) => (
+                {processedData.education.map((edu: any, idx: number) => (
                   <div key={idx} className="bg-slate-50 p-4 rounded-lg">
                     <h3 className="font-bold text-slate-900 text-sm mb-1">{edu.degree}</h3>
-                    <p className="text-slate-700 text-sm font-medium mb-1">{edu.university}</p>
+                    <p className="text-slate-700 text-sm font-medium mb-1">{edu.university || edu.institution}</p>
                     <div className="flex justify-between items-center">
                       <p className="text-slate-600 text-sm">{edu.dates || edu.year}</p>
                       {edu.gpa && <p className="text-slate-600 text-sm font-medium">GPA: {edu.gpa}</p>}
@@ -263,15 +853,13 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
 
           {/* Certifications - Enhanced Layout */}
           {processedData.certifications && Array.isArray(processedData.certifications) && processedData.certifications.length > 0 && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
+            <div className="bg-white p-4 rounded-lg shadow-sm">
+              <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center">
                 <div className="w-2 h-2 bg-orange-600 rounded-full mr-3"></div>
                 CERTIFICATIONS
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {processedData.certifications.map((cert: any, idx: number) => {
-                  console.log(`🎓 [Senior Modern] Rendering cert ${idx}:`, cert);
-
                   // Handle both string and object formats consistently
                   let certName = '';
                   let certDate = '';
@@ -304,9 +892,9 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Projects */}
-          {processedData.projects && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
+          {processedData.projects && Array.isArray(processedData.projects) && (
+            <div className="bg-white p-4 rounded-lg shadow-sm">
+              <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center">
                 <div className="w-2 h-2 bg-indigo-600 rounded-full mr-3"></div>
                 KEY PROJECTS
               </h2>
@@ -318,150 +906,14 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
                       <p className="text-sm text-gray-700 leading-relaxed mb-2">{project.description}</p>
                     )}
                     {project.technologies && (
-                      <div className="flex flex-wrap gap-2">
-                        {(Array.isArray(project.technologies) ? project.technologies : project.technologies.split(',')).map((tech: string, techIdx: number) => (
-                          <span key={techIdx} className="bg-indigo-200 text-indigo-800 px-2 py-1 rounded text-xs font-medium">
-                            {tech.trim()}
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {(Array.isArray(project.technologies) ? project.technologies : project.technologies.split(',').map((t: string) => t.trim())).map((tech: string, techIdx: number) => (
+                          <span key={techIdx} className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded">
+                            {tech}
                           </span>
                         ))}
                       </div>
                     )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Awards & Achievements - Show only in Senior Modern */}
-          {!isConciseClassic && processedData.awards && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                <div className="w-2 h-2 bg-yellow-600 rounded-full mr-3"></div>
-                AWARDS & ACHIEVEMENTS
-              </h2>
-              <div className="space-y-3">
-                {processedData.awards.map((award: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between bg-yellow-50 p-3 rounded-lg">
-                    <div className="flex items-center">
-                      <div className="w-6 h-6 bg-yellow-500 rounded-full flex items-center justify-center mr-3">
-                        <span className="text-white text-xs font-bold">★</span>
-                      </div>
-                      <span className="text-sm font-medium text-slate-800">{award.name || award}</span>
-                    </div>
-                    {award.year && <span className="text-sm text-slate-600 font-medium">{award.year}</span>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Publications - Show only in Senior Modern */}
-          {!isConciseClassic && processedData.publications && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                <div className="w-2 h-2 bg-red-600 rounded-full mr-3"></div>
-                PUBLICATIONS
-              </h2>
-              <div className="space-y-3">
-                {processedData.publications.map((pub: any, idx: number) => (
-                  <div key={idx} className="bg-red-50 p-4 rounded-lg border-l-4 border-red-500">
-                    <div className="flex items-start">
-                      <span className="bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold mr-3 mt-0.5">{idx + 1}</span>
-                      <p className="text-sm text-gray-700 leading-relaxed">
-                        {typeof pub === 'string' ? pub : `${pub.title}. ${pub.journal || pub.venue}. ${pub.year}`}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Internships - Show only in Senior Modern */}
-          {!isConciseClassic && processedData.internships && processedData.internships.length > 0 && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                <div className="w-2 h-2 bg-teal-600 rounded-full mr-3"></div>
-                INTERNSHIPS
-              </h2>
-              <div className="space-y-8">
-                {processedData.internships.map((internship: any, idx: number) => (
-                  <div key={idx} className="relative">
-                    <div className="flex justify-between items-start mb-3 bg-teal-50 p-4 rounded-lg">
-                      <div className="flex-1">
-                        <h3 className="text-base font-bold text-slate-900 mb-1">{internship.title}</h3>
-                        <p className="text-sm font-semibold text-slate-700 mb-1">{internship.company}</p>
-                        {internship.location && <p className="text-sm text-slate-600">{internship.location}</p>}
-                      </div>
-                      <div className="text-right">
-                        <span className="bg-teal-800 text-white px-3 py-1 rounded text-sm font-medium">{internship.dates}</span>
-                      </div>
-                    </div>
-                    {internship.description && (
-                      <ul className="space-y-2 ml-4">
-                        {(Array.isArray(internship.description) ? internship.description : [internship.description]).map((point: string, i: number) => (
-                          <li key={i} className="text-sm text-gray-700 leading-relaxed flex items-start">
-                            <span className="text-teal-600 mr-3 mt-1.5 font-bold">▸</span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Academic Services - Show only in Senior Modern */}
-          {!isConciseClassic && processedData.academic_services && processedData.academic_services.length > 0 && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                <div className="w-2 h-2 bg-emerald-600 rounded-full mr-3"></div>
-                ACADEMIC SERVICES
-              </h2>
-              <div className="space-y-3">
-                {processedData.academic_services.map((service: any, idx: number) => (
-                  <div key={idx} className="bg-emerald-50 p-4 rounded-lg border-l-4 border-emerald-500">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <h3 className="font-bold text-slate-900 text-sm mb-1">
-                          {typeof service === 'string' ? service : service.title || service.role}
-                        </h3>
-                        {typeof service === 'object' && service.organization && (
-                          <p className="text-slate-700 text-sm mb-1">{service.organization}</p>
-                        )}
-                        {typeof service === 'object' && service.description && (
-                          <p className="text-sm text-gray-700 leading-relaxed">{service.description}</p>
-                        )}
-                      </div>
-                      {typeof service === 'object' && service.year && (
-                        <span className="text-sm text-slate-600 font-medium ml-4">{service.year}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Honors & Awards (alternative naming) - Show only in Senior Modern */}
-          {!isConciseClassic && processedData.honors && processedData.honors.length > 0 && (
-            <div className="bg-white p-6 rounded-lg shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
-                <div className="w-2 h-2 bg-amber-600 rounded-full mr-3"></div>
-                HONORS & AWARDS
-              </h2>
-              <div className="space-y-3">
-                {processedData.honors.map((honor: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between bg-amber-50 p-3 rounded-lg">
-                    <div className="flex items-center">
-                      <div className="w-6 h-6 bg-amber-500 rounded-full flex items-center justify-center mr-3">
-                        <span className="text-white text-xs font-bold">★</span>
-                      </div>
-                      <span className="text-sm font-medium text-slate-800">{honor.name || honor}</span>
-                    </div>
-                    {honor.year && <span className="text-sm text-slate-600 font-medium">{honor.year}</span>}
                   </div>
                 ))}
               </div>
@@ -472,31 +924,31 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
     );
   }
 
-  // Concise Classic Template - Single Page Layout
   if (isConciseClassic) {
     return (
-      <div className="w-full bg-white" style={{ minHeight: 'auto', height: 'auto', overflow: 'visible' }}>
+      <div className="a4-page bg-white">
         {/* Gemini Badge for Concise Classic */}
         {shouldShowBadge && (
           <div className="absolute top-4 right-4 z-10">
-            <div className="bg-gradient-to-r from-blue-500 to-purple-600 text-white px-3 py-1 rounded-full text-xs font-medium shadow-lg">
-              ✨ AI Optimized
+            <div className="bg-gradient-to-r from-blue-500 to-purple-600 text-white px-2 py-1 rounded-full text-xs font-medium shadow-lg">
+              ✨ AI
             </div>
           </div>
         )}
-        {/* Header */}
-        <div className="text-center py-4 px-6 border-b border-gray-200 mb-6">
-          <h1 className="text-xl font-bold text-gray-900 mb-2">{data.name}</h1>
+        
+        {/* Concise Classic Header */}
+        <div className="text-center py-3 border-b border-gray-300 mb-3">
+          <h1 className="text-xl font-bold text-gray-900 mb-2">{processedData.name}</h1>
           <div className="flex justify-center items-center space-x-4 text-sm text-gray-600 flex-wrap">
-            {data.contact?.email && <span>{data.contact.email}</span>}
-            {data.contact?.phone && <><span>•</span><span>{data.contact.phone}</span></>}
-            {data.contact?.location && <><span>•</span><span>{data.contact.location}</span></>}
-            {data.contact?.linkedin && <><span>•</span><span>LinkedIn: {data.contact.linkedin}</span></>}
+            {processedData.contact?.email && <span>{processedData.contact.email}</span>}
+            {processedData.contact?.phone && <><span>•</span><span>{processedData.contact.phone}</span></>}
+            {processedData.contact?.location && <><span>•</span><span>{processedData.contact.location}</span></>}
+            {processedData.contact?.linkedin && <><span>•</span><span>LinkedIn: {processedData.contact.linkedin}</span></>}
           </div>
         </div>
 
-        <div className="px-6 pb-6 space-y-6">
-          {/* Summary */}
+        <div className="a4-content space-y-4 px-5 pb-5">
+          {/* Professional Summary */}
           {processedData.summary && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
@@ -507,23 +959,21 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Skills */}
-          {processedData.skills && Array.isArray(processedData.skills) && processedData.skills.length > 0 && (
+          {processedData.skills && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
                 CORE SKILLS
               </h2>
-              <div className="grid grid-cols-3 gap-2">
-                {processedData.skills.map((skill: string, idx: number) => (
-                  <div key={idx} className="text-sm text-gray-700">
-                    • {skill}
-                  </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                {(Array.isArray(processedData.skills) ? processedData.skills : processedData.skills.split(',').map((s: string) => s.trim())).map((skill: string, idx: number) => (
+                  <span key={idx} className="text-sm text-gray-700">• {skill}</span>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Experience */}
-          {processedData.experience && Array.isArray(processedData.experience) && processedData.experience.length > 0 && (
+          {/* Professional Experience */}
+          {processedData.experience && Array.isArray(processedData.experience) && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
                 PROFESSIONAL EXPERIENCE
@@ -532,21 +982,19 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
                 {processedData.experience.map((exp: any, idx: number) => (
                   <div key={idx}>
                     <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-gray-900">{exp.title || exp.position}</h3>
+                      <div className="flex-1">
+                        <h3 className="text-sm font-semibold text-gray-900">{exp.title}</h3>
                         <p className="text-sm font-medium text-gray-800">{exp.company}</p>
+                        {exp.location && <p className="text-xs text-gray-600">{exp.location}</p>}
                       </div>
-                      <div className="text-right text-xs text-gray-600">
-                        <div>{exp.duration || exp.dates}</div>
-                        {exp.location && <div>{exp.location}</div>}
+                      <div className="text-right">
+                        <span className="text-xs text-gray-600">{exp.dates}</span>
                       </div>
                     </div>
                     {exp.description && Array.isArray(exp.description) && (
                       <ul className="ml-4 space-y-1">
-                        {exp.description.map((desc: string, descIdx: number) => (
-                          <li key={descIdx} className="text-sm text-gray-700">
-                            • {desc}
-                          </li>
+                        {exp.description.map((point: string, i: number) => (
+                          <li key={i} className="text-sm text-gray-700">• {point}</li>
                         ))}
                       </ul>
                     )}
@@ -557,21 +1005,19 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Education */}
-          {processedData.education && Array.isArray(processedData.education) && processedData.education.length > 0 && (
+          {processedData.education && Array.isArray(processedData.education) && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
                 EDUCATION
               </h2>
               <div className="space-y-2">
                 {processedData.education.map((edu: any, idx: number) => (
-                  <div key={idx}>
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="text-sm font-semibold text-gray-900">{edu.institution || edu.university}</div>
-                        <div className="text-sm text-gray-700">{edu.degree}</div>
-                      </div>
-                      <div className="text-xs text-gray-600">{edu.year || edu.dates}</div>
+                  <div key={idx} className="flex justify-between items-start">
+                    <div>
+                      <div className="text-sm font-semibold text-gray-900">{edu.degree}</div>
+                      <div className="text-sm text-gray-700">{edu.university || edu.institution}</div>
                     </div>
+                    <div className="text-xs text-gray-600">{edu.year || edu.dates}</div>
                   </div>
                 ))}
               </div>
@@ -579,7 +1025,7 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Projects */}
-          {processedData.projects && Array.isArray(processedData.projects) && processedData.projects.length > 0 && (
+          {processedData.projects && Array.isArray(processedData.projects) && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
                 KEY PROJECTS
@@ -587,17 +1033,13 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
               <div className="space-y-3">
                 {processedData.projects.map((project: any, idx: number) => (
                   <div key={idx}>
-                    <div className="text-sm font-semibold text-gray-900 mb-1">{project.name}</div>
+                    <h3 className="font-semibold text-gray-900 text-sm mb-1">{project.name}</h3>
                     {project.description && (
-                      <div className="text-sm text-gray-700 mb-1">
-                        {Array.isArray(project.description) ? project.description.join(' ') : project.description}
-                      </div>
+                      <p className="text-sm text-gray-700 leading-relaxed mb-1">{project.description}</p>
                     )}
                     {project.technologies && (
                       <div className="text-xs text-gray-600">
-                        Technologies: {Array.isArray(project.technologies) 
-                          ? project.technologies.join(', ')
-                          : project.technologies}
+                        <strong>Technologies:</strong> {Array.isArray(project.technologies) ? project.technologies.join(', ') : project.technologies}
                       </div>
                     )}
                   </div>
@@ -607,43 +1049,26 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
           )}
 
           {/* Certifications */}
-          {(() => {
-            console.log('🎓 [Concise Classic] Certifications check:', {
-              exists: !!processedData.certifications,
-              isArray: Array.isArray(processedData.certifications),
-              length: processedData.certifications?.length,
-              data: processedData.certifications,
-              processedDataKeys: Object.keys(processedData),
-              templateType: 'Concise Classic'
-            });
-            const shouldRender = processedData.certifications && Array.isArray(processedData.certifications) && processedData.certifications.length > 0;
-            console.log('🎓 [Concise Classic] Should render certifications:', shouldRender);
-            return shouldRender;
-          })() && (
+          {processedData.certifications && Array.isArray(processedData.certifications) && processedData.certifications.length > 0 && (
             <div>
               <h2 className="text-sm font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1 uppercase tracking-wider">
                 CERTIFICATIONS
               </h2>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {processedData.certifications.map((cert: any, idx: number) => {
-                  // Handle both string and object formats
-                  let certText = '';
+                  // Handle both string and object formats consistently
+                  let certName = '';
+
                   if (typeof cert === 'string') {
-                    certText = cert;
+                    certName = cert;
                   } else if (cert && typeof cert === 'object') {
-                    certText = cert.name || cert.title || String(cert);
-                    // If there's a date, append it
-                    if (cert.date) {
-                      certText += ` (${cert.date})`;
-                    }
+                    certName = cert.name || cert.title || String(cert);
                   } else {
-                    certText = String(cert);
+                    certName = String(cert);
                   }
 
                   return (
-                    <div key={idx} className="text-sm text-gray-700">
-                      • {certText}
-                    </div>
+                    <span key={idx} className="text-sm text-gray-700">• {certName}</span>
                   );
                 })}
               </div>
@@ -654,165 +1079,19 @@ const ResumeTemplate2 = ({ data }: { data: any }) => {
     );
   }
 
-  // Original/Classic Template (fallback) - should rarely be used now
+  // Fallback template (should not be reached normally)
   return (
-    <div className="w-full h-full bg-white overflow-hidden" style={{ minHeight: '100%' }}>
-      {shouldShowBadge && (
-        <div className="absolute top-4 right-4 z-10">
-          <div className="bg-gradient-to-r from-blue-500 to-purple-600 text-white px-3 py-1 rounded-full text-xs font-medium shadow-lg">
-            ✨ AI Optimized
-          </div>
-        </div>
-      )}
-      {/* Header */}
-      <div className="text-center py-6 px-5 border-b border-gray-300">
-        <h1 className="text-xl font-bold text-gray-900 mb-2 tracking-tight">{processedData.name}</h1>
-        <div className="text-xs text-gray-600">
-          <span>{processedData.contact?.phone} • {processedData.contact?.email} • {processedData.contact?.location}</span>
+    <div className="a4-page bg-white">
+      <div className="text-center py-4 border-b border-gray-300 mb-4">
+        <h1 className="text-xl font-bold text-gray-900 mb-2">{processedData.name}</h1>
+        <div className="flex justify-center items-center space-x-4 text-sm text-gray-600 flex-wrap">
+          {processedData.contact?.email && <span>{processedData.contact.email}</span>}
+          {processedData.contact?.phone && <><span>•</span><span>{processedData.contact.phone}</span></>}
+          {processedData.contact?.location && <><span>•</span><span>{processedData.contact.location}</span></>}
         </div>
       </div>
-
-      {/* Summary */}
-      {processedData.summary && (
-        <div className="px-5 py-3 border-b border-gray-200">
-          <h2 className="text-xs font-bold text-gray-900 mb-1 uppercase tracking-wider">PROFESSIONAL SUMMARY</h2>
-          <p className="text-xs text-gray-700 leading-tight">{processedData.summary}</p>
-        </div>
-      )}
-
-      <div className="px-5 py-3 space-y-4 flex-1">
-        {/* Experience */}
-        {processedData?.experience && (
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 mb-2 uppercase tracking-wider border-b border-gray-300 pb-1">PROFESSIONAL EXPERIENCE</h2>
-            {processedData?.experience?.map((exp: any, idx: number) => (
-              <div key={idx} className="mb-2">
-                <div className="flex justify-between items-start mb-0.5">
-                  <div className="flex-1">
-                    <h3 className="text-xs font-bold text-gray-900">{exp.company}</h3>
-                    <p className="text-xs text-gray-700 italic">{exp.title}</p>
-                    <p className="text-xs text-gray-600">{exp.location}</p>
-                  </div>
-                  <span className="text-xs text-gray-600 ml-2">{exp.dates}</span>
-                </div>
-                <ul className="space-y-0 mt-0.5">
-                  {exp?.description?.map((point: string, i: number) => (
-                    <li key={i} className="text-gray-700 leading-tight flex items-start text-xs">
-                      <span className="text-gray-600 mr-2 mt-0.5">•</span>
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Education */}
-        {processedData.education && (
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 mb-2 uppercase tracking-wider border-b border-gray-300 pb-1">EDUCATION</h2>
-            {processedData?.education?.map((edu: any, idx: number) => (
-              <div key={idx} className="mb-2">
-                <h3 className="font-bold text-gray-900 text-xs">{edu.university}</h3>
-                <p className="text-gray-700 text-xs">{edu.degree}</p>
-                <p className="text-gray-600 text-xs">{edu.dates || edu.year}</p>
-                {edu.gpa && <p className="text-gray-600 text-xs">GPA: {edu.gpa}</p>}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Projects */}
-        {processedData.projects && (
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 mb-2 uppercase tracking-wider border-b border-gray-300 pb-1">PROJECTS</h2>
-            {processedData.projects.map((project: any, idx: number) => (
-              <div key={idx} className="mb-2">
-                <h3 className="font-bold text-gray-900 mb-0.5 text-xs">{project.name}</h3>
-                {project.description && (
-                  <p className="text-gray-700 leading-tight mb-0.5 text-xs">{project.description}</p>
-                )}
-                {project.technologies && (
-                  <p className="text-xs text-gray-600 italic">
-                    {Array.isArray(project.technologies) ? project.technologies.join(', ') : project.technologies}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Skills */}
-        {processedData.skills && (
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 mb-2 uppercase tracking-wider border-b border-gray-300 pb-1">TECHNICAL SKILLS</h2>
-            <div className="text-xs text-gray-700 leading-tight">
-              {Array.isArray(processedData.skills) ? processedData.skills.join(' • ') : processedData.skills}
-            </div>
-          </div>
-        )}
-
-        {/* Awards */}
-        {processedData.awards && (
-          <div>
-            <h2 className="text-xs font-bold text-gray-900 mb-1 uppercase tracking-wider border-b border-gray-300 pb-1">AWARDS & ACHIEVEMENTS</h2>
-            <div className="space-y-0.5">
-              {processedData.awards.map((award: any, idx: number) => (
-                <div key={idx} className="flex justify-between">
-                  <span className="text-xs text-gray-900">{award.name || award}</span>
-                  {award.year && <span className="text-xs text-gray-600">{award.year}</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Certifications */}
-        {processedData.certifications && Array.isArray(processedData.certifications) && processedData.certifications.length > 0 && (
-          <div>
-            <h2 className="text-xs font-bold text-gray-900 mb-1 uppercase tracking-wider border-b border-gray-300 pb-1">CERTIFICATIONS</h2>
-            <div className="space-y-0.5">
-              {processedData.certifications.map((cert: any, idx: number) => {
-                console.log(`🎓 [Original Template] Rendering cert ${idx}:`, cert);
-
-                // Handle both string and object formats
-                let certText = '';
-                if (typeof cert === 'string') {
-                  certText = cert;
-                } else if (cert && typeof cert === 'object') {
-                  certText = cert.name || cert.title || String(cert);
-                  if (cert.date) {
-                    certText += ` (${cert.date})`;
-                  }
-                } else {
-                  certText = String(cert);
-                }
-
-                return (
-                  <div key={idx} className="text-xs text-gray-700 leading-tight">
-                    • {certText}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Publications */}
-        {processedData.publications && (
-          <div>
-            <h2 className="text-xs font-bold text-gray-900 mb-1 uppercase tracking-wider border-b border-gray-300 pb-1">PUBLICATIONS</h2>
-            <div className="space-y-0.5">
-              {processedData.publications.map((pub: any, idx: number) => (
-                <div key={idx} className="text-xs text-gray-700 leading-tight">
-                  <span className="text-xs text-gray-500 mr-2">[{idx + 1}]</span>
-                  {typeof pub === 'string' ? pub : `${pub.title}. ${pub.journal || pub.venue}. ${pub.year}`}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+      <div className="a4-content px-6 pb-6">
+        <p className="text-red-600">Unknown template style: {data.style || data.name || 'undefined'}</p>
       </div>
     </div>
   );

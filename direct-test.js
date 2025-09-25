@@ -42,8 +42,19 @@ async function directTest() {
     result.improvements.slice(0, 3).forEach((imp, i) => {
       console.log(`  ${i + 1}. ${imp}`);
     });
-    console.log('\n📄 Optimized resume preview (first 300 chars):');
-    console.log(result.optimizedResume.substring(0, 300) + '...');
+    console.log('\n🎨 Templates generated:', result.templates.length);
+    if (result.templates.length > 0) {
+      console.log('Template names:', result.templates.map(t => t.name || t.style));
+      console.log('\n📄 First template structure:');
+      const firstTemplate = result.templates[0];
+      console.log('Template keys:', Object.keys(firstTemplate));
+      if (firstTemplate.content) {
+        const contentStr = typeof firstTemplate.content === 'string' ? firstTemplate.content : JSON.stringify(firstTemplate.content, null, 2);
+        console.log('Content preview:', contentStr.substring(0, 300) + '...');
+      } else {
+        console.log('No content field - showing structure:', JSON.stringify(firstTemplate, null, 2).substring(0, 500) + '...');
+      }
+    }
     
   } catch (error) {
     console.error('❌ ERROR:', error.message);

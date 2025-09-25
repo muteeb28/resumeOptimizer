@@ -6,21 +6,34 @@ import Resume from '../components/Resume';
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import ResumePDF, {ResumePDFTemplate2} from '../components/ResumePDF';
 import ResumeTemplate2 from '../components/ResumeTemplate2';
+import TemplatePreview from '../components/TemplatePreview';
+import FinalResumePreview from '../components/FinalResumePreview';
 import * as pdfjsLib from 'pdfjs-dist/build/pdf';
 pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.js`;
 
-export async function extractTextFromPDF(file: File): Promise<string> {
+export async function extractTextFromPDF(file: File): Promise<{text: string, pageCount: number}> {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
   let text = '';
+  const originalPageCount = pdf.numPages;
+  
+  console.log(`📄 [extractTextFromPDF] Processing PDF with ${originalPageCount} original pages`);
+  
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
     const content = await page.getTextContent();
     const pageText = content.items.map(item => (item as any).str).join(' ');
     text += pageText + '\n';
+    
+    // Add page break indicator for multi-page detection
+    if (pageNum < pdf.numPages) {
+      text += '\n--- PAGE BREAK ---\n\n';
+    }
   }
-  return text;
+  
+  console.log(`📄 [extractTextFromPDF] Extracted ${text.length} characters from ${originalPageCount} pages`);
+  return { text, pageCount: originalPageCount };
 }
 
 // Mock data for testing template rendering
@@ -108,6 +121,23 @@ interface UploadedFile {
   type: string;
 }
 
+// Helper function to sanitize filename
+const sanitizeFilename = (filename: string): string => {
+  if (!filename || typeof filename !== 'string') {
+    return 'resume';
+  }
+  
+  return filename
+    .trim() // Remove leading/trailing whitespace
+    .replace(/[^a-zA-Z0-9\s\-_.]/g, '') // Remove all special characters except safe ones
+    .replace(/\s+/g, '-') // Replace spaces with hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
+    .replace(/^-+|-+$/g, '') // Remove leading/trailing hyphens
+    .toLowerCase() // Convert to lowercase
+    .substring(0, 30) // Limit length to prevent long filenames
+    || 'resume'; // Fallback if nothing remains
+};
+
 export default function ResumeOptimizer() {
   const [step, setStep] = useState(1);
   const [uploadedFile, setUploadedFile] = useState<UploadedFile | null>(null);
@@ -120,11 +150,14 @@ export default function ResumeOptimizer() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [activeTemplate, setActiveTemplate] = useState<number>(0);
   const [fileData, setFileData] = useState('');
+  const [originalPageCount, setOriginalPageCount] = useState<number>(1);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
-  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
+  const [pdfGenerationType, setPdfGenerationType] = useState<string>('');
   const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
+  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
   const [useStreaming, setUseStreaming] = useState(true);
 
   // Load target roles on component mount
@@ -144,9 +177,13 @@ export default function ResumeOptimizer() {
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
 
-    const data = await extractTextFromPDF(file as File);
-    console.log(data);
-    setFileData(data);
+    const extractionResult = await extractTextFromPDF(file as File);
+    console.log('📄 [handleFileUpload] Extraction result:', {
+      textLength: extractionResult.text.length,
+      originalPageCount: extractionResult.pageCount
+    });
+    setFileData(extractionResult.text);
+    setOriginalPageCount(extractionResult.pageCount);
 
     if (file) {
       setUploadError(null);
@@ -188,8 +225,8 @@ export default function ResumeOptimizer() {
       console.log('🚀 Starting resume optimization...');
 
       const result = useStreaming
-        ? await optimizeResumeWithProgress((uploadedFile as any).file, fileData, selectedRole, onProgress)
-        : await optimizeResume((uploadedFile as any).file, fileData, selectedRole);
+        ? await optimizeResumeWithProgress((uploadedFile as any).file, fileData, selectedRole, onProgress, originalPageCount)
+        : await optimizeResume((uploadedFile as any).file, fileData, selectedRole, originalPageCount);
 
       console.log('📦 Optimization result:', result);
       console.log('📋 Templates received:', result?.data?.templates?.length || 'NONE');
@@ -279,24 +316,173 @@ export default function ResumeOptimizer() {
     }, 2000);
   };
 
-  const handleDownloadPdf = () => {
-    if (!selectedTemplate) return;
 
+  // Professional PDF generation with comprehensive fixes
+  const handleAlternativePdf = async () => {
+    if (!selectedTemplate) {
+      alert('Please select a template first.');
+      return;
+    }
+
+    // Find the resume content element
     const element = document.getElementById('resume-content');
-    console.log('optimized parsed content: ', JSON.parse(selectedTemplate.content));
-    const opt = {
-      margin:       0.5,
-      fileName: `${'optimized-resume'}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2 },
-      jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
-    };
+    if (!element) {
+      alert('Resume content not found. Please refresh the page and try again.');
+      return;
+    }
 
-    html2pdf().set(opt).from(element!).save();
+    if (pdfGenerating) {
+      console.log('⏳ PDF generation already in progress');
+      return;
+    }
+
+    console.log('📄 Starting professional PDF generation...');
+
+    try {
+      setPdfGenerating(true);
+      setPdfGenerationType('Generating Professional PDF...');
+
+      // Create clean filename
+      const timestamp = new Date().getTime();
+      const cleanName = selectedTemplate.name 
+        ? sanitizeFilename(selectedTemplate.name) 
+        : 'professional-resume';
+      const finalFileName = `${cleanName}-${timestamp}.pdf`;
+
+      // Apply PDF-friendly styling before generation
+      element.style.cssText = `
+        background: white !important;
+        color: #000 !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif !important;
+        font-size: 12pt !important;
+        line-height: 1.4 !important;
+        padding: 40px !important;
+        margin: 0 !important;
+        width: 794px !important;
+        max-width: 794px !important;
+        box-sizing: border-box !important;
+      `;
+      
+      // Add page break classes to major sections
+      const sections = element.querySelectorAll('h2, .mb-8, .mb-6');
+      sections.forEach((section, index) => {
+        const sectionEl = section as HTMLElement;
+        sectionEl.style.pageBreakInside = 'avoid';
+        sectionEl.style.breakInside = 'avoid';
+        if (index > 0 && index % 2 === 0) { // Every 2nd major section
+          sectionEl.style.pageBreakBefore = 'auto';
+        }
+      });
+      
+      // Prevent orphaned content
+      const textElements = element.querySelectorAll('p, li, div');
+      textElements.forEach(el => {
+        const htmlEl = el as HTMLElement;
+        htmlEl.style.orphans = '2';
+        htmlEl.style.widows = '2';
+        htmlEl.style.pageBreakInside = 'avoid';
+      });
+      
+      // Multi-page PDF generation options with better page handling
+      const options = {
+        margin: [0.75, 0.75, 0.75, 0.75], // Better margins
+        filename: finalFileName,
+        image: { 
+          type: 'jpeg', 
+          quality: 0.95
+        },
+        html2canvas: {
+          scale: 1.8, // Slightly reduced for better text rendering
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+          letterRendering: true,
+          foreignObjectRendering: false,
+          removeContainer: false,
+          imageTimeout: 30000,
+          height: null, // Allow full height capture
+          width: 794, // A4 width in pixels
+          windowWidth: 1200,
+          windowHeight: Math.max(element.offsetHeight + 200, 1600),
+          scrollX: 0,
+          scrollY: 0,
+          onclone: function(clonedDoc) {
+            // Apply PDF-specific styles to cloned document
+            const style = clonedDoc.createElement('style');
+            style.textContent = `
+              * { 
+                -webkit-print-color-adjust: exact !important; 
+                color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                box-sizing: border-box !important;
+              }
+              h1, h2, h3, h4, h5, h6 {
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+                orphans: 3 !important;
+                widows: 3 !important;
+              }
+              .mb-8, .mb-6, .space-y-6 > * {
+                page-break-inside: avoid !important;
+                orphans: 2 !important;
+                widows: 2 !important;
+              }
+              ul, ol {
+                page-break-inside: avoid !important;
+              }
+              li {
+                page-break-inside: avoid !important;
+                orphans: 2 !important;
+                widows: 2 !important;
+              }
+              @page { 
+                margin: 0.75in; 
+                size: letter; 
+                orphans: 2;
+                widows: 2;
+              }
+            `;
+            clonedDoc.head.appendChild(style);
+          }
+        },
+        jsPDF: {
+          unit: 'in',
+          format: 'letter',
+          orientation: 'portrait',
+          compress: true,
+          precision: 16
+        },
+        pagebreak: {
+          mode: ['css', 'legacy'],
+          before: ['.page-break-before'],
+          after: ['.page-break-after'], 
+          avoid: ['h1', 'h2', 'h3', '.mb-8', '.mb-6', 'ul', 'ol']
+        }
+      };
+
+      // Generate PDF
+      const pdfResult = await html2pdf()
+        .set(options)
+        .from(element)
+        .toPdf()
+        .get('pdf');
+
+      // Save the PDF
+      pdfResult.save(finalFileName);
+      console.log('🎉 Professional PDF download completed');
+
+    } catch (error) {
+      console.error('❌ Professional PDF generation failed:', error);
+      alert(`PDF generation failed: ${error.message}. Please try again.`);
+    } finally {
+      setPdfGenerating(false);
+      setPdfGenerationType('');
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-teal-50">
+    <div className="bg-gradient-to-br from-gray-50 via-white to-teal-50">
       {/* Header */}
       <header className="bg-white shadow-sm border-b border-gray-200">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
@@ -334,7 +520,7 @@ export default function ResumeOptimizer() {
       </div>
 
       {/* Main Content */}
-      <main className="container mx-auto px-6 py-12 max-w-8xl">
+      <main className="container mx-auto px-4 sm:px-6 py-3 sm:py-3 max-w-8xl">
         {step === 1 && (
           <div className="text-center">
             <div className="mb-8">
@@ -344,7 +530,7 @@ export default function ResumeOptimizer() {
               </p>
             </div>
 
-            <div className="max-w-md mx-auto">
+            <div className="max-w-md mx-auto px-4">
               <label className="flex flex-col items-center justify-center w-full h-64 border-2 border-gray-300 border-dashed rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 hover:border-teal-500 transition-all duration-300">
                 <div className="flex flex-col items-center justify-center pt-5 pb-6">
                   <svg className="w-12 h-12 mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 48 48">
@@ -379,7 +565,7 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 2 && (
-          <div className="max-w-2xl mx-auto">
+          <div className="max-w-2xl mx-auto px-4">
             <div className="text-center mb-8">
               <h2 className="text-3xl font-bold text-gray-900 mb-4">Select Target Role</h2>
               <p className="text-gray-600 text-lg">
@@ -457,7 +643,7 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 3 && (
-          <div className="text-center max-w-2xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto px-4">
             <div className="mb-8">
               <div className="w-24 h-24 mx-auto mb-6 relative">
                 <div className="w-24 h-24 border-4 border-teal-200 border-t-teal-600 rounded-full animate-spin"></div>
@@ -568,159 +754,147 @@ export default function ResumeOptimizer() {
 
         {step === 4 && !selectedTemplate && optimizationResult?.data?.templates && (
           <div className="max-w-8xl mx-auto">
-            <div className="text-center mb-8">
+            {/* Enhanced Header Section */}
+            <div className="text-center mb-12">
               {/* Status Indicator */}
               {optimizationResult?.data?.optimizationStatus === 'success' ? (
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-20 h-20 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-green-200">
+                  <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
               ) : optimizationResult?.data?.optimizationStatus === 'fallback' ? (
-                <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg className="w-8 h-8 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-20 h-20 bg-gradient-to-br from-orange-400 to-amber-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-orange-200">
+                  <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                 </div>
               ) : (
-                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-blue-200">
+                  <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
               )}
-              
-              <h2 className="text-3xl font-bold text-gray-900 mb-2">
-                {optimizationResult?.data?.optimizationStatus === 'success' 
-                  ? 'AI-Optimized Resume Templates' 
-                  : optimizationResult?.data?.optimizationStatus === 'fallback'
-                  ? 'Basic Resume Templates'
-                  : 'Choose Your Resume Template'
-                }
+
+              <h2 className="text-4xl font-bold bg-gradient-to-r from-gray-900 via-gray-800 to-gray-700 bg-clip-text text-transparent mb-4">
+                Choose Your Resume Template
               </h2>
-              
+
               {optimizationResult?.data?.optimizationStatus === 'success' ? (
-                <p className="text-green-700 text-lg font-medium mb-2">
-                  ✨ Your resume has been successfully optimized by AI for the {targetRoles.find(r => r.value === selectedRole)?.label} role
-                </p>
+                <div className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-xl p-6 max-w-3xl mx-auto mb-6">
+                  <p className="text-green-800 text-lg font-medium flex items-center justify-center">
+                    <svg className="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                    ✨ Your resume has been AI-optimized for the <span className="font-bold">{targetRoles.find(r => r.value === selectedRole)?.label}</span> role
+                  </p>
+                </div>
               ) : optimizationResult?.data?.optimizationStatus === 'fallback' ? (
-                <p className="text-orange-700 text-lg font-medium mb-2">
-                  ⚠️ AI optimization encountered issues - showing basic templates
-                </p>
+                <div className="bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl p-6 max-w-3xl mx-auto mb-6">
+                  <p className="text-orange-800 text-lg font-medium flex items-center justify-center">
+                    <svg className="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    ⚠️ AI optimization encountered issues - showing basic templates
+                  </p>
+                </div>
               ) : null}
-              
-              <p className="text-gray-600">
-                Select from {optimizationResult?.data?.templates?.length || 2} professionally formatted templates
+
+              <p className="text-gray-600 text-lg">
+                Select from <span className="font-semibold text-gray-800">{optimizationResult?.data?.templates?.length || 2}</span> professionally formatted templates
               </p>
             </div>
 
-            {/* Template Selection */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8 max-w-6xl mx-auto">
+            {/* Enhanced Template Selection Grid */}
+            <div className="template-selection-grid grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 mb-12 max-w-7xl mx-auto px-4 sm:px-6">
               {optimizationResult?.data?.templates?.map((template, i) => (
                 <div
                   key={template.id}
-                  className="bg-white rounded-xl border border-gray-200 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer group"
+                  className="group relative bg-white rounded-2xl border border-gray-200 shadow-lg hover:shadow-2xl hover:border-teal-300 transition-all duration-300 cursor-pointer overflow-hidden transform hover:-translate-y-1"
                   onClick={() => setSelectedTemplate(template)}
                 >
-                  <div className="p-6">
-                    <div className="text-center mb-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-xl font-bold text-gray-900">
-                          {template.name}
-                        </h3>
-                        {/* Optimization Status Badge */}
-                        {(template.source === 'gemini' && template.isOptimized) ? (
-                          <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium">
-                            ✨ AI Optimized
-                          </span>
-                        ) : template.source === 'fallback' || template.name?.includes('Fallback') ? (
-                          <span className="bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded-full font-medium">
-                            ⚠️ Basic Template
-                          </span>
-                        ) : (
-                          <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full font-medium">
-                            📝 Standard
-                          </span>
-                        )}
+                  {/* Hover overlay effect */}
+                  <div className="absolute inset-0 bg-gradient-to-br from-teal-50/50 to-blue-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+
+                  <div className="relative p-6">
+                    {/* Header Section */}
+                    <div className="mb-6">
+                      <div className="flex flex-col items-start justify-between mb-4">
+                        <div className="flex-1 w-full mb-4">
+                          <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-teal-700 transition-colors">
+                            {template.name}
+                          </h3>
+                          <p className="text-gray-600 text-sm leading-relaxed">{template.description}</p>
+                        </div>
+
+                        {/* Enhanced Status Badge */}
+                        <div className="w-full flex justify-start">
+                          {(template.source === 'gemini' && template.isOptimized) ? (
+                            <div className="bg-gradient-to-r from-green-500 to-emerald-500 text-white text-xs px-3 py-1.5 rounded-full font-semibold shadow-lg flex items-center">
+                              <svg className="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                              </svg>
+                              AI Optimized
+                            </div>
+                          ) : template.source === 'fallback' || template.name?.includes('Fallback') ? (
+                            <div className="bg-gradient-to-r from-orange-500 to-amber-500 text-white text-xs px-3 py-1.5 rounded-full font-semibold shadow-lg flex items-center">
+                              <svg className="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                              Standard
+                            </div>
+                          ) : (
+                            <div className="bg-gradient-to-r from-blue-500 to-indigo-500 text-white text-xs px-3 py-1.5 rounded-full font-semibold shadow-lg flex items-center">
+                              <svg className="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                              </svg>
+                              Standard
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-gray-600 text-sm">{template.description}</p>
                     </div>
 
                     {/* Template Preview */}
-                    <div
-                      className="relative bg-white rounded-lg border border-gray-200 overflow-hidden"
-                      style={{
-                        height: '600px',
-                        maxHeight: '600px'
-                      }}
-                    >
-                      <div
-                        className="w-full h-full overflow-hidden"
-                        style={{
-                          height: '100%'
-                        }}
-                      >
-                        {/* Render templates based on their style, not index */}
-                        {(template.style === 'senior-modern' || (template.name && template.name.includes('Senior Modern'))) && (
-                          <div style={{ transform: 'scale(0.6)', transformOrigin: 'top left', width: '166%' }}>
-                            {(() => {
-                              console.log(`🎯 [Senior Modern Preview] Template ${i} data:`, {
-                                hasContent: !!template.content,
-                                contentKeys: template.content ? Object.keys(template.content) : 'NO CONTENT',
-                                hasCertifications: !!template.content?.certifications,
-                                certificationsData: template.content?.certifications,
-                                usingFallback: !template.content
-                              });
-                              return null;
-                            })()}
-                            <ResumeTemplate2 data={{...template.content || getMockResumeData(), style: template.style, templateName: template.name}} />
-                          </div>
-                        )}
-                        {(template.style === 'concise-classic' || (template.name && template.name.includes('Concise Classic'))) && (
-                          <div style={{ transform: 'scale(0.6)', transformOrigin: 'top left', width: '166%' }}>
-                            {(() => {
-                              console.log(`🎯 [Concise Classic Preview] Template ${i} data:`, {
-                                hasContent: !!template.content,
-                                contentKeys: template.content ? Object.keys(template.content) : 'NO CONTENT',
-                                hasCertifications: !!template.content?.certifications,
-                                certificationsData: template.content?.certifications,
-                                usingFallback: !template.content
-                              });
-                              return null;
-                            })()}
-                            <ResumeTemplate2 data={{...template.content || getMockResumeData(), style: template.style, templateName: template.name}} />
-                          </div>
-                        )}
-                        {/* Fallback for any other template styles */}
-                        {!(template.style === 'senior-modern' || template.name?.includes('Senior Modern')) && 
-                         !(template.style === 'concise-classic' || template.name?.includes('Concise Classic')) && (
-                          <div style={{ transform: 'scale(0.6)', transformOrigin: 'top left', width: '166%' }}>
-                            <Resume data={template.content || getMockResumeData()} previewMode={true} />
-                          </div>
-                        )}
-                      </div>
+                    <div className="relative h-96">
+                      {/* Use the working TemplatePreview component */}
+                      <TemplatePreview 
+                        templateId={i === 0 ? 5 : i === 1 ? 1 : i + 1} 
+                        className="h-full w-full"
+                        data={template.content || getMockResumeData()}
+                      />
                       
-                      {/* Multi-page indicator */}
-                      {template.content?.formatType === 'multi_page' && (
-                        <div className="absolute top-2 left-2 bg-blue-600 text-white text-xs px-2 py-1 rounded-full shadow-sm z-10">
-                          3 Pages
+                      {/* Multi-page indicator - check for multiple pages */}
+                      {(template.content?.formatType === 'multi_page' ||
+                        template.name?.includes('multi-page') ||
+                        (template.content?.experience?.length > 4) ||
+                        (template.content?.summary?.length > 400 && template.content?.experience?.length > 3)) && (
+                        <div className="absolute top-2 left-2 bg-gradient-to-r from-teal-500 to-cyan-600 text-white text-xs px-2 py-1 rounded-full font-medium shadow-lg z-10">
+                          Multi-Page
                         </div>
                       )}
-
-                      {/* Fade out indicator at bottom */}
-                      <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-white to-transparent pointer-events-none z-10"></div>
                     </div>
 
-                    <button 
-                      data-id={i} 
+                    {/* Enhanced Action Button */}
+                    <button
+                      data-id={i}
                       onClick={(e) => {
                         e.stopPropagation();
                         setActiveTemplate(i);
                         setSelectedTemplate(template);
-                      }} 
-                      className="mt-6 w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white px-6 py-3 rounded-lg font-semibold transition-all duration-200 transform group-hover:scale-105 shadow-lg hover:shadow-xl"
+                      }}
+                      className="mt-4 w-full bg-gradient-to-r from-teal-500 via-teal-600 to-cyan-600 hover:from-teal-600 hover:via-cyan-600 hover:to-blue-600 text-white px-6 py-3 rounded-xl font-semibold text-base transition-all duration-300 transform group-hover:scale-[1.02] shadow-lg hover:shadow-xl hover:shadow-teal-500/20 relative overflow-hidden"
                     >
-                      Choose This Template
+                      {/* Button background animation */}
+                      <div className="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
+
+                      <span className="relative flex items-center justify-center">
+                        <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Choose This Template
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -830,8 +1004,8 @@ export default function ResumeOptimizer() {
         )}
 
         {step === 4 && selectedTemplate && (
-          <div className="max-width-8xl mx-auto">
-            <div className="bg-gradient-to-r from-teal-50 to-blue-50 border border-teal-200 rounded-xl p-6 mb-8">
+          <div className="max-w-8xl mx-auto">
+            <div className="bg-gradient-to-r from-teal-50 to-blue-50 border border-teal-200 rounded-xl p-2">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-3xl font-bold text-gray-900 mb-2">📄 Resume Preview</h2>
@@ -851,10 +1025,10 @@ export default function ResumeOptimizer() {
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-8 align-center">
+            <div className="flex flex-col xl:grid xl:grid-cols-12 gap-6 xl:gap-8">
               {/* Selected Resume Template */}
-              <div className="lg:col-start-2 lg:col-span-7">
-                <div className="bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden">
+              <div className="xl:col-span-8 min-w-0"> {/* min-w-0 prevents overflow issues */}
+                <div className="bg-white rounded-xl border border-gray-200 shadow-xl overflow-visible">
                   <div className="bg-gradient-to-r from-gray-50 to-gray-100 p-4 border-b border-gray-200">
                     <div className="text-center">
                       <h3 className="text-xl font-bold text-gray-900">{selectedTemplate.name}</h3>
@@ -867,30 +1041,10 @@ export default function ResumeOptimizer() {
                       </div>
                     </div>
                   </div>
-                  <div className="p-6 flex justify-center">
-                    <div className="bg-white rounded-lg p-6 w-full max-w-3xl mx-auto">
-                      <div id='resume-content' className="resume-content max-w-2xl mx-auto" style={{ overflowY: 'visible', maxHeight: 'none', height: 'auto' }}>
-                        {/* Render based on template style/name, not activeTemplate index */}
-                        {(selectedTemplate.style === 'senior-modern' || (selectedTemplate.name && selectedTemplate.name.includes('Senior Modern'))) && (
-                          <ResumeTemplate2 data={{...selectedTemplate.content, style: selectedTemplate.style, templateName: selectedTemplate.name}} />
-                        )}
-                        {(selectedTemplate.style === 'concise-classic' || (selectedTemplate.name && selectedTemplate.name.includes('Concise Classic'))) && (
-                          <ResumeTemplate2 data={{...selectedTemplate.content, style: selectedTemplate.style, templateName: selectedTemplate.name}} />
-                        )}
-                        {(selectedTemplate.style === 'professional-standard' || (selectedTemplate.name && selectedTemplate.name.includes('Professional Standard'))) && (
-                          <ResumeTemplate2 data={{...selectedTemplate.content, style: selectedTemplate.style, templateName: selectedTemplate.name}} />
-                        )}
-                        {/* Fallback for unknown styles - log error instead of silent fallback */}
-                        {!(
-                          (selectedTemplate.style === 'senior-modern' || (selectedTemplate.name && selectedTemplate.name.includes('Senior Modern'))) ||
-                          (selectedTemplate.style === 'concise-classic' || (selectedTemplate.name && selectedTemplate.name.includes('Concise Classic'))) ||
-                          (selectedTemplate.style === 'professional-standard' || (selectedTemplate.name && selectedTemplate.name.includes('Professional Standard')))
-                        ) && (
-                          <div className="p-4 bg-red-50 border border-red-200 rounded">
-                            <p className="text-red-800">Unknown template style: {selectedTemplate.style || selectedTemplate.name}</p>
-                            <pre className="text-xs mt-2 text-red-600">{JSON.stringify(selectedTemplate, null, 2)}</pre>
-                          </div>
-                        )}
+                  <div className="p-2 flex justify-start" style={{ overflow: 'visible' }}>
+                    <div className="bg-white rounded-lg w-full max-w-4xl mx-auto" style={{ overflow: 'visible' }}>
+                      <div id='resume-content' className="resume-content" style={{ overflowY: 'visible', maxHeight: 'none', height: 'auto' }}>
+                        <FinalResumePreview data={{...selectedTemplate.content, style: selectedTemplate.style, templateName: selectedTemplate.name}} />
                       </div>
                     </div>
                   </div>
@@ -898,95 +1052,111 @@ export default function ResumeOptimizer() {
               </div>
 
               {/* Actions & Stats */}
-              <div className="space-y-6 col-span-3">
+              <div className="xl:col-span-4 space-y-6">
                 {/* Download Actions */}
-                <div className="bg-gradient-to-br from-teal-50 to-blue-50 border border-teal-200 rounded-xl shadow-lg p-6">
-                  <div className="text-center mb-4">
-                    <div className="w-12 h-12 bg-teal-500 rounded-full flex items-center justify-center mx-auto mb-3">
-                      <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="bg-gradient-to-br from-teal-50 to-blue-50 border border-teal-200 rounded-xl shadow-sm p-2">
+                  <div className="text-center mb-6">
+                    <div className="w-14 h-14 bg-teal-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                       </svg>
                     </div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-1">Ready to Download?</h3>
+                    <h3 className="text-xl font-bold text-gray-900 mb-2">Ready to Download?</h3>
                     <p className="text-sm text-gray-600">Get your professionally optimized resume</p>
                   </div>
-                  <div className="space-y-3">
-                    {paymentComplete ? (
-                      <button onClick={handleDownloadPdf} className="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white px-4 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2 transition-all duration-200">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <span>Download PDF</span>
-                      </button>
-                    ) : (
-                      <button onClick={handlePaymentClick} className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-4 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2 transition-all duration-200">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11a9 9 0 11-18 0 9 9 0 0118 0zm-9 8a1 1 0 100-2 1 1 0 000 2z" />
-                        </svg>
-                        <span>Pay ₹199 & Download PDF</span>
-                      </button>
-                    )}
-                    <button className="w-full border border-gray-300 hover:border-gray-400 text-gray-700 px-4 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2 transition-all duration-200 opacity-50 cursor-not-allowed" disabled>
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <span>Word Format (Coming Soon)</span>
+                  <div className="space-y-4">
+                    {/* Enhanced Download PDF Button */}
+                    {/* Single Download PDF Button */}
+                    <button 
+                      onClick={handleAlternativePdf}
+                      disabled={pdfGenerating}
+                      className={`w-full ${pdfGenerating ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-teal-500 to-cyan-600 hover:from-teal-600 hover:to-cyan-700'} text-white px-4 py-3.5 rounded-xl font-bold flex items-center justify-center space-x-2 transition-all duration-300 shadow-lg hover:shadow-xl`}
+                    >
+                      {pdfGenerating ? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                          <span>{pdfGenerationType || 'Generating PDF...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                          <span>Download PDF</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
 
                 {/* Optimization Stats */}
-                <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Optimization Results</h3>
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-center">
-                      <span className="text-gray-600">ATS Score</span>
-                      <span className="font-semibold text-green-600">
-                        {optimizationResult?.data?.stats?.atsScore || 0}/100
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-2">
+                  <h3 className="text-lg font-bold text-gray-900 mb-6 flex items-center">
+                    <div className="w-2 h-2 bg-teal-600 rounded-full mr-3"></div>
+                    Optimization Results
+                  </h3>
+                  <div className="space-y-5">
+                    <div className="flex justify-between items-center py-3 border-b border-gray-100">
+                      <span className="text-gray-700 font-medium">ATS Score</span>
+                      <div className="flex items-center space-x-2">
+                        <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-green-500 rounded-full" style={{width: `${optimizationResult?.data?.stats?.atsScore || 0}%`}}></div>
+                        </div>
+                        <span className="font-bold text-green-600 text-sm">
+                          {optimizationResult?.data?.stats?.atsScore || 0}/100
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex justify-between items-center py-3 border-b border-gray-100">
+                      <span className="text-gray-700 font-medium">Keywords Added</span>
+                      <span className="font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full text-sm">
+                        +{optimizationResult?.data?.stats?.keywordsAdded || 0}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-gray-600">Keywords Added</span>
-                      <span className="font-semibold text-blue-600">
-                        {optimizationResult?.data?.stats?.keywordsAdded || 0}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-gray-600">Improvements Made</span>
-                      <span className="font-semibold text-purple-600">
+                    <div className="flex justify-between items-center py-3 border-b border-gray-100">
+                      <span className="text-gray-700 font-medium">Improvements Made</span>
+                      <span className="font-bold text-purple-600 bg-purple-50 px-3 py-1 rounded-full text-sm">
                         {optimizationResult?.data?.stats?.improvementsMade || 0}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-gray-600">Match Score</span>
-                      <span className="font-semibold text-teal-600">
-                        {optimizationResult?.data?.stats?.matchScore || 0}%
-                      </span>
+                    <div className="flex justify-between items-center py-3">
+                      <span className="text-gray-700 font-medium">Match Score</span>
+                      <div className="flex items-center space-x-2">
+                        <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-teal-500 rounded-full" style={{width: `${optimizationResult?.data?.stats?.matchScore || 0}%`}}></div>
+                        </div>
+                        <span className="font-bold text-teal-600 text-sm">
+                          {optimizationResult?.data?.stats?.matchScore || 0}%
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Next Steps */}
-                <div className="bg-gradient-to-br from-teal-50 to-cyan-50 rounded-lg border border-teal-200 p-6">
-                  <h3 className="text-lg font-semibold text-teal-900 mb-4">Next Steps</h3>
-                  <div className="space-y-3 text-sm">
-                    <div className="flex items-start space-x-3">
-                      <div className="w-5 h-5 bg-teal-500 rounded-full flex items-center justify-center mt-0.5">
+                <div className="bg-gradient-to-br from-teal-50 to-cyan-50 rounded-xl border border-teal-200 p-6">
+                  <h3 className="text-lg font-bold text-teal-900 mb-6 flex items-center">
+                    <div className="w-2 h-2 bg-teal-600 rounded-full mr-3"></div>
+                    Next Steps
+                  </h3>
+                  <div className="space-y-4 text-sm">
+                    <div className="flex items-start space-x-4">
+                      <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                         <span className="text-white text-xs font-bold">1</span>
                       </div>
-                      <span className="text-teal-800">Download your optimized resume</span>
+                      <span className="text-teal-800 font-medium">Download your optimized resume</span>
                     </div>
-                    <div className="flex items-start space-x-3">
-                      <div className="w-5 h-5 bg-teal-500 rounded-full flex items-center justify-center mt-0.5">
+                    <div className="flex items-start space-x-4">
+                      <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                         <span className="text-white text-xs font-bold">2</span>
                       </div>
-                      <span className="text-teal-800">Apply to relevant job postings</span>
+                      <span className="text-teal-800 font-medium">Apply to relevant job postings</span>
                     </div>
-                    <div className="flex items-start space-x-3">
-                      <div className="w-5 h-5 bg-teal-500 rounded-full flex items-center justify-center mt-0.5">
+                    <div className="flex items-start space-x-4">
+                      <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                         <span className="text-white text-xs font-bold">3</span>
                       </div>
-                      <span className="text-teal-800">Track your application success</span>
+                      <span className="text-teal-800 font-medium">Track your application success</span>
                     </div>
                   </div>
                 </div>
@@ -998,20 +1168,22 @@ export default function ResumeOptimizer() {
 
       {/* Payment Modal */}
       {showPaymentModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4"
+             onClick={(e) => e.target === e.currentTarget && setShowPaymentModal(false)}>
+          <div className="modal-content bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto relative">
+            {/* Close button for better UX */}
+            <button 
+              onClick={() => setShowPaymentModal(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors z-10"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
             <div className="p-6">
               {/* Header */}
-              <div className="flex justify-between items-center mb-6">
+              <div className="mb-6 pt-2">
                 <h2 className="text-2xl font-bold text-gray-900">Complete Payment</h2>
-                <button
-                  onClick={() => setShowPaymentModal(false)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
               </div>
 
               {/* Payment Message */}

@@ -24,7 +24,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ template, isOpen, onClose
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
+      <div className="bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div className="flex items-center space-x-4">
@@ -57,16 +57,16 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ template, isOpen, onClose
         </div>
 
         {/* Modal Content */}
-        <div className="flex">
+        <div className="flex flex-col lg:flex-row max-h-[calc(90vh-120px)]">
           {/* Template Preview - Left Side */}
-          <div className="flex-1 p-6">
-            <div className="bg-white shadow-lg rounded-xl border border-gray-200 aspect-[8.5/11] max-w-md mx-auto">
+          <div className="flex-1 p-6 flex items-center justify-center">
+            <div className="modal-template-preview bg-white shadow-lg rounded-xl border border-gray-200">
               <TemplatePreview templateId={template.id} className="h-full w-full" />
             </div>
           </div>
 
           {/* Template Details - Right Side */}
-          <div className="w-80 bg-gray-50 p-6 overflow-y-auto">
+          <div className="w-full lg:w-80 bg-gray-50 p-6 overflow-y-auto border-t lg:border-t-0 lg:border-l border-gray-200">
             <div className="space-y-6">
               {/* Description */}
               <div>

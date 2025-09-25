@@ -173,10 +173,6 @@ const renderMultiPageResume = (data: any) => {
           {/* A4 Page Container */}
           <div className="a4-page relative bg-white mx-auto shadow-lg print:shadow-none border border-gray-200"
                style={{
-                 width: '210mm', // A4 width
-                 height: '297mm', // A4 height
-                 minHeight: '297mm',
-                 maxHeight: '297mm',
                  pageBreakAfter: index < pages.length - 1 ? 'always' : 'auto',
                  position: 'relative',
                  overflow: 'hidden'
@@ -631,13 +627,8 @@ const MultiPageSection = ({ page, totalPages }: { page: any; totalPages: number 
   
   return (
     <div 
-      className="relative bg-white mx-auto mb-6 shadow-lg print:shadow-none print:mb-0"
+      className="a4-page relative bg-white mx-auto mb-6 shadow-lg print:shadow-none print:mb-0"
       style={{
-        width: '210mm', // A4 width
-        height: '297mm', // A4 height
-        minHeight: '297mm',
-        maxHeight: '297mm',
-        aspectRatio: '210/297', // A4 aspect ratio
         overflow: 'hidden',
         pageBreakAfter: pageNumber < totalPages ? 'always' : 'auto'
       }}
@@ -867,16 +858,12 @@ const Resume = ({ data, previewMode = false }: { data: any; previewMode?: boolea
     // In preview mode, show only page 1
     if (previewMode) {
       return (
-        <div className="w-full bg-gray-100 overflow-auto font-serif py-4" 
+        <div className="w-full bg-gray-100 overflow-auto font-serif py-3 flex flex-col items-center" 
              style={{ fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' }}>
           <div className="space-y-6">
             {/* Show only Page 1 */}
-            <div className="relative bg-white mx-auto shadow-lg print:shadow-none border border-gray-200"
+            <div className="a4-page relative bg-white mx-auto shadow-lg print:shadow-none border border-gray-200"
                  style={{
-                   width: '210mm',
-                   height: '297mm',
-                   minHeight: '297mm',
-                   maxHeight: '297mm',
                    position: 'relative',
                    display: 'flex',
                    flexDirection: 'column'
@@ -906,7 +893,7 @@ const Resume = ({ data, previewMode = false }: { data: any; previewMode?: boolea
     
     // Handle the new multi-page format with exactly 3 A4 pages (full view)
     return (
-      <div className="w-full bg-gray-100 overflow-auto font-serif min-h-screen py-4" 
+      <div className="w-full bg-gray-100 overflow-auto font-serif py-3 flex flex-col items-center" 
            style={{ fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' }}>
         {renderMultiPageResume(data)}
       </div>
@@ -917,7 +904,7 @@ const Resume = ({ data, previewMode = false }: { data: any; previewMode?: boolea
   const pages = splitContentIntoPages(data);
 
   return (
-    <div className="w-full bg-gray-100 overflow-auto font-serif min-h-screen py-4" 
+    <div className="w-full bg-gray-100 overflow-auto font-serif py-3 flex flex-col items-center" 
          style={{ fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' }}>
       {pages.map((pageData, pageIndex) => (
         <ResumePage key={pageIndex} data={pageData} />
@@ -932,13 +919,8 @@ const ResumePage = ({ data }: { data: any }) => {
   
   return (
     <div 
-      className="relative bg-white mx-auto mb-6 shadow-lg print:shadow-none print:mb-0"
+      className="a4-page relative bg-white mx-auto mb-6 shadow-lg print:shadow-none print:mb-0"
       style={{
-        width: '210mm', // A4 width
-        height: '297mm', // A4 height
-        minHeight: '297mm',
-        maxHeight: '297mm',
-        aspectRatio: '210/297', // A4 aspect ratio
         overflow: 'hidden',
         pageBreakAfter: pageNumber < totalPages ? 'always' : 'auto'
       }}
