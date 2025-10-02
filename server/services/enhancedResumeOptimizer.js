@@ -37,7 +37,7 @@ export function initializeGeminiAI() {
 
   try {
     genAI = new GoogleGenerativeAI(apiKey);
-    model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
     Logger.success('INIT', 'Gemini AI initialized successfully');
     return true;
   } catch (error) {
@@ -49,7 +49,7 @@ export function initializeGeminiAI() {
 /**
  * Enhanced Gemini API call with better error handling and timeouts
  */
-async function callGeminiAPI(prompt, timeoutMs = 45000, requestId = 'UNKNOWN') {
+async function callGeminiAPI(prompt, timeoutMs = 90000, requestId = 'UNKNOWN') {
   if (!model) {
     Logger.info(requestId, 'Initializing Gemini AI...');
     await initializeGeminiAI();
@@ -60,7 +60,9 @@ async function callGeminiAPI(prompt, timeoutMs = 45000, requestId = 'UNKNOWN') {
   );
 
   try {
-    Logger.debug(requestId, 'Calling Gemini API...');
+    Logger.debug(requestId, `Calling Gemini API with timeout ${timeoutMs}ms...`);
+    Logger.debug(requestId, `Prompt length: ${prompt.length} chars`);
+
     const result = await Promise.race([
       model.generateContent(prompt),
       timeoutPromise
@@ -69,10 +71,16 @@ async function callGeminiAPI(prompt, timeoutMs = 45000, requestId = 'UNKNOWN') {
     const response = await result.response;
     const rawText = response.text();
     Logger.success(requestId, `Gemini API call completed (${rawText.length} chars)`);
-    
+
     return parseGeminiResponse(rawText, requestId);
   } catch (error) {
     Logger.error(requestId, `Gemini API call failed: ${error.message}`);
+    if (error.message.includes('timeout')) {
+      Logger.error(requestId, `Timeout after ${timeoutMs}ms - check network/API key/quota`);
+    }
+    if (error.response) {
+      Logger.error(requestId, `API Error Response: ${JSON.stringify(error.response)}`);
+    }
     throw error;
   }
 }
@@ -108,6 +116,25 @@ function parseGeminiResponse(rawResponse, requestId = 'UNKNOWN') {
   try {
     const parsed = JSON.parse(cleanedResponse);
     Logger.success(requestId, 'Successfully parsed Gemini response');
+
+    // Debug logging to inspect response structure
+    Logger.debug(requestId, `Response keys: ${Object.keys(parsed).join(', ')}`);
+    Logger.debug(requestId, `Projects field exists: ${parsed.hasOwnProperty('projects')}`);
+    Logger.debug(requestId, `Projects data: ${JSON.stringify(parsed.projects || 'NOT FOUND', null, 2)}`);
+
+    // Check all fields that might contain project-like data
+    const allFields = Object.keys(parsed);
+    const projectLikeFields = allFields.filter(key =>
+      key.toLowerCase().includes('project') ||
+      key.toLowerCase().includes('portfolio')
+    );
+    if (projectLikeFields.length > 0) {
+      Logger.debug(requestId, `Found project-like fields: ${projectLikeFields.join(', ')}`);
+      projectLikeFields.forEach(field => {
+        Logger.debug(requestId, `${field}: ${JSON.stringify(parsed[field], null, 2)}`);
+      });
+    }
+
     return parsed;
   } catch (error) {
     Logger.error(requestId, `Failed to parse Gemini response: ${error.message}`);
@@ -235,9 +262,9 @@ export async function optimizeResumeWithPagePreservation(resumeText, targetRole,
  */
 async function enhanceResumeWithAI(resumeText, targetRole, pageCount, requestId) {
   Logger.pagePreservation(requestId, pageCount, 'Starting AI enhancement with page preservation...');
-  
+
   const prompt = createPagePreservationPrompt(resumeText, targetRole, pageCount);
-  const aiResult = await callGeminiAPI(prompt, 45000, requestId);
+  const aiResult = await callGeminiAPI(prompt, 90000, requestId);
   
   // Validate that AI result respects page count
   if (aiResult.templates) {
@@ -258,42 +285,40 @@ async function enhanceResumeWithAI(resumeText, targetRole, pageCount, requestId)
  * Create page-aware optimization prompt for Gemini
  */
 function createPagePreservationPrompt(resumeText, targetRole, originalPageCount) {
-  const pageInstructions = originalPageCount > 1 ? 
-    `CRITICAL: This is a ${originalPageCount}-page resume. You MUST preserve ALL content and ensure the output remains suitable for ${originalPageCount} pages. Do NOT condense or remove content.` :
-    `CRITICAL: This is a single-page resume. Keep content concise but comprehensive for single-page format.`;
+  // Token-efficient approach: truncate if resume is very long
+  const MAX_RESUME_CHARS = 8000; // Keep prompt under ~2000 tokens
+  const truncatedResume = resumeText.length > MAX_RESUME_CHARS
+    ? resumeText.substring(0, MAX_RESUME_CHARS) + '\n... [resume continues]'
+    : resumeText;
 
-  return `You are a professional resume optimizer with STRICT page preservation requirements.
+  const pageInstructions = originalPageCount > 1 ?
+    `${originalPageCount}-page resume - PRESERVE ALL content` :
+    `Single-page resume - keep concise`;
 
-${pageInstructions}
+  return `Professional resume optimizer for ${targetRole}.
 
-Original Resume (${originalPageCount} pages):
-${resumeText}
+Resume (${originalPageCount} pages):
+${truncatedResume}
 
-Target Role: ${targetRole}
+Extract ALL sections: name, contact, summary, skills, experience, education, projects, certifications.
+Optimize for ATS and ${targetRole} role.
 
-REQUIREMENTS:
-1. PRESERVE original page count: ${originalPageCount} pages
-2. ${originalPageCount > 1 ? 'Keep ALL experience entries, bullet points, and content' : 'Keep content concise for single page'}
-3. Optimize for ${targetRole} role
-4. Improve keywords and phrases
-5. Enhance impact statements
-
-Return JSON with this EXACT structure:
+Return JSON:
 {
   "templates": [
     {
       "id": "name - Senior Modern",
       "name": "name - Senior Modern",
-      "description": "${originalPageCount > 1 ? `Executive multi-page template (${originalPageCount} pages)` : 'Executive single-page template'}",
+      "description": "${pageInstructions}",
       "content": {
         "name": "Full Name",
-        "contact": {"email": "", "phone": "", "location": ""},
-        "summary": "Professional summary",
-        "skills": ["skill1", "skill2"],
-        "experience": [{"title": "", "company": "", "duration": "", "location": "", "description": [""]}],
-        "education": [{"institution": "", "degree": "", "year": ""}],
-        "projects": [],
-        "certifications": [],
+        "contact": {"email": "", "phone": "", "location": "", "linkedin": ""},
+        "summary": "2-3 sentences about candidate",
+        "skills": ["skill1", "skill2", "skill3"],
+        "experience": [{"title": "Job Title", "company": "Company", "duration": "2020-2023", "location": "City", "description": ["Achievement 1", "Achievement 2"]}],
+        "education": [{"institution": "University", "degree": "BS Computer Science", "year": "2020", "gpa": "3.8"}],
+        "projects": [{"name": "Project Name", "description": "What it does", "technologies": ["Tech1", "Tech2"]}],
+        "certifications": ["AWS Certified", "Google Cloud"],
         "originalPageCount": ${originalPageCount},
         "formatType": "${originalPageCount > 1 ? 'multi_page' : 'single_page'}"
       },
@@ -303,15 +328,15 @@ Return JSON with this EXACT structure:
     {
       "id": "name - Concise Classic",
       "name": "name - Concise Classic",
-      "description": "${originalPageCount > 1 ? `ATS-friendly multi-page format (${originalPageCount} pages)` : 'ATS-friendly single-page format'}",
+      "description": "ATS-friendly ${pageInstructions}",
       "content": {
         "name": "Full Name",
-        "contact": {"email": "", "phone": "", "location": ""},
-        "summary": "${originalPageCount > 1 ? 'Complete professional summary' : 'Concise professional summary'}",
+        "contact": {"email": "", "phone": "", "location": "", "linkedin": ""},
+        "summary": "Concise professional summary",
         "skills": ["skill1", "skill2"],
         "experience": [{"title": "", "company": "", "duration": "", "location": "", "description": [""]}],
         "education": [{"institution": "", "degree": "", "year": ""}],
-        "projects": [],
+        "projects": [{"name": "", "description": "", "technologies": []}],
         "certifications": [],
         "originalPageCount": ${originalPageCount},
         "formatType": "${originalPageCount > 1 ? 'multi_page' : 'single_page'}"
@@ -320,12 +345,16 @@ Return JSON with this EXACT structure:
       "isOptimized": true
     }
   ],
-  "improvements": ["improvement1", "improvement2"],
+  "improvements": ["Change 1", "Change 2"],
   "stats": {"atsScore": 85, "keywordsAdded": 5, "improvementsMade": 3, "matchScore": 80},
-  "keyChanges": "Summary of optimizations made while preserving ${originalPageCount}-page structure"
+  "keyChanges": "Summary of key changes"
 }
 
-IMPORTANT: Return ONLY valid JSON. ${originalPageCount > 1 ? 'PRESERVE ALL CONTENT' : 'Keep content appropriate for single page'}.`;
+CRITICAL:
+- Extract ALL projects from resume (check "Projects:", "Key Projects:", "Personal Projects:" sections)
+- If projects exist, include them with name, description, technologies
+- Return ONLY valid JSON
+- ${originalPageCount > 1 ? 'PRESERVE ALL content' : 'Keep single-page appropriate'}`;
 }
 
 /**

@@ -174,6 +174,29 @@ export default function ResumeOptimizer() {
     loadTargetRoles();
   }, []);
 
+  // Check for payment return from Easebuzz
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get('status');
+    const txnid = params.get('txnid');
+
+    if (paymentStatus && txnid) {
+      if (paymentStatus === 'success' || paymentStatus === 'userCancelled') {
+        console.log('✅ Payment successful:', { txnid, status: paymentStatus });
+        setPaymentComplete(true);
+        setShowPaymentModal(false);
+        // Clear URL parameters to clean up the URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (paymentStatus === 'failure') {
+        console.log('❌ Payment failed:', { txnid, status: paymentStatus });
+        alert('Payment failed. Please try again.');
+        setShowPaymentModal(false);
+        // Clear URL parameters
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  }, []);
+
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
 
@@ -304,177 +327,822 @@ export default function ResumeOptimizer() {
 
   const handlePaymentSubmit = async (paymentData: any) => {
     setPaymentProcessing(true);
-    
-    // Mock payment processing - replace with actual payment gateway
-    setTimeout(() => {
+
+    try {
+      console.log('💳 Initiating Easebuzz payment...');
+
+      // Call backend to create payment transaction
+      const response = await fetch('http://localhost:3007/api/payment/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          firstname: paymentData.firstname,
+          email: paymentData.email,
+          phone: paymentData.phone || '9999999999',
+          amount: '199'
+        })
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        console.log('✅ Payment transaction created:', result.txnid);
+
+        // Create a form and submit it to Easebuzz
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = result.payment_url;
+
+        // Add all payment fields as hidden inputs
+        Object.keys(result.data).forEach(key => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = key;
+          input.value = result.data[key];
+          form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+
+      } else {
+        throw new Error(result.error || 'Failed to create payment transaction');
+      }
+
+    } catch (error: any) {
+      console.error('❌ Payment error:', error);
+      alert(`Payment failed: ${error.message}`);
       setPaymentProcessing(false);
-      setPaymentComplete(true);
-      setShowPaymentModal(false);
-      
-      // Trigger PDF download after successful payment
-      handleDownloadPdf();
-    }, 2000);
+    }
   };
 
 
-  // Professional PDF generation with comprehensive fixes
+  // PDF generation using Puppeteer on server
   const handleAlternativePdf = async () => {
     if (!selectedTemplate) {
       alert('Please select a template first.');
       return;
     }
 
-    // Find the resume content element
     const element = document.getElementById('resume-content');
     if (!element) {
-      alert('Resume content not found. Please refresh the page and try again.');
+      alert('Resume content not found.');
       return;
     }
 
-    if (pdfGenerating) {
-      console.log('⏳ PDF generation already in progress');
-      return;
-    }
-
-    console.log('📄 Starting professional PDF generation...');
+    if (pdfGenerating) return;
 
     try {
       setPdfGenerating(true);
-      setPdfGenerationType('Generating Professional PDF...');
+      setPdfGenerationType('Generating PDF with Puppeteer...');
 
-      // Create clean filename
+      console.log('🚀 Generating PDF using server-side Puppeteer...');
+
+      // Get all stylesheets including inline styles and Tailwind
+      let stylesheets = '';
+
+      // 1. Collect inline style tags
+      const styleElements = Array.from(document.querySelectorAll('style'));
+      styleElements.forEach(style => {
+        stylesheets += style.textContent + '\n';
+      });
+
+      // 2. Collect linked stylesheets (for Tailwind)
+      const linkElements = Array.from(document.querySelectorAll('link[rel="stylesheet"]'));
+      for (const link of linkElements) {
+        try {
+          const href = (link as HTMLLinkElement).href;
+          if (href) {
+            // Add a link tag to preserve external stylesheets
+            stylesheets += `@import url('${href}');\n`;
+          }
+        } catch (e) {
+          console.warn('Could not load stylesheet:', e);
+        }
+      }
+
+      // 3. Try to get CSS rules from loaded stylesheets
+      try {
+        Array.from(document.styleSheets).forEach(sheet => {
+          try {
+            const rules = Array.from(sheet.cssRules || sheet.rules || []);
+            rules.forEach(rule => {
+              stylesheets += rule.cssText + '\n';
+            });
+          } catch (e) {
+            // Cross-origin or other access issues - skip
+          }
+        });
+      } catch (e) {
+        console.warn('Could not access stylesheets:', e);
+      }
+
+      // Add MINIMAL print-specific optimizations to preserve preview styling
+      const printOptimizations = `
+        @page {
+          size: Letter;
+          margin: 0.5in;
+        }
+
+        /* Preserve all existing styles, only add print essentials */
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+
+        body {
+          margin: 0;
+          padding: 0;
+        }
+
+        /* Reduce spacing for better page flow */
+        .space-y-6 > * + * {
+          margin-top: 1rem !important; /* Reduce from 1.5rem to 1rem */
+        }
+
+        .mb-8 {
+          margin-bottom: 1.5rem !important; /* Reduce from 2rem to 1.5rem */
+        }
+
+        .mb-6 {
+          margin-bottom: 1.25rem !important; /* Reduce from 1.5rem to 1.25rem */
+        }
+
+        .mb-4 {
+          margin-bottom: 0.75rem !important; /* Reduce from 1rem to 0.75rem */
+        }
+
+        .mb-3 {
+          margin-bottom: 0.5rem !important; /* Reduce from 0.75rem to 0.5rem */
+        }
+
+        /* Smart page break control */
+        h1, h2 {
+          page-break-before: avoid !important;
+          page-break-after: avoid !important;
+        }
+
+        /* Keep job entries together when possible */
+        .space-y-6 > div {
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+
+        /* But allow breaks if content is too large */
+        .space-y-6 > div > ul,
+        .space-y-6 > div > div:not(.flex) {
+          page-break-inside: auto;
+          break-inside: auto;
+        }
+
+        /* Allow natural content flow */
+        .resume-content, .pdf-friendly, #resume-content {
+          page-break-inside: auto !important;
+          break-inside: auto !important;
+        }
+      `;
+
+      // Create complete HTML document
+      const html = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="UTF-8">
+            <style>
+              ${stylesheets}
+              ${printOptimizations}
+            </style>
+          </head>
+          <body>
+            ${element.outerHTML}
+          </body>
+        </html>
+      `;
+
+      // Send to server for PDF generation
+      const response = await fetch('http://localhost:3007/api/generate-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          html,
+          options: {
+            format: 'Letter',
+            margin: '0.4in',
+            scale: 1.0,  // No scaling for consistent results
+            preferCSSPageSize: true,  // Let CSS control page breaks
+            printBackground: true,
+            timeout: 60000
+          }
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('PDF generation failed on server');
+      }
+
+      // Download the PDF
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+
       const timestamp = new Date().getTime();
-      const cleanName = selectedTemplate.name 
-        ? sanitizeFilename(selectedTemplate.name) 
-        : 'professional-resume';
+      const cleanName = selectedTemplate.name ? sanitizeFilename(selectedTemplate.name) : 'resume';
       const finalFileName = `${cleanName}-${timestamp}.pdf`;
 
-      // Apply PDF-friendly styling before generation
-      element.style.cssText = `
-        background: white !important;
-        color: #000 !important;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif !important;
-        font-size: 12pt !important;
-        line-height: 1.4 !important;
-        padding: 40px !important;
-        margin: 0 !important;
-        width: 794px !important;
-        max-width: 794px !important;
-        box-sizing: border-box !important;
-      `;
+      a.download = finalFileName;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      console.log('✅ PDF downloaded successfully');
+    } catch (error) {
+      console.error('❌ PDF generation error:', error);
+      alert('Failed to generate PDF. Please try again.');
+    } finally {
+      setPdfGenerating(false);
+      setPdfGenerationType('');
+    }
+  };
+
+  // FIXED: Universal PDF generation that works with any content structure
+  const handleIntelligentPdf = async () => {
+    if (!selectedTemplate) {
+      alert('Please select a template first.');
+      return;
+    }
+
+    const element = document.getElementById('resume-content');
+    if (!element) {
+      alert('Resume content not found.');
+      return;
+    }
+
+    if (pdfGenerating) return;
+
+    try {
+      setPdfGenerating(true);
+      setPdfGenerationType('Applying universal page break optimization...');
+
+      console.log('🔧 Applying universal page break solution...');
+
+      // Step 1: Apply universal page break optimization (works with any HTML structure)
+      await applyUniversalPageBreaks(element);
+
+      setPdfGenerationType('Collecting stylesheets...');
+
+      // Step 2: Enhanced stylesheet collection
+      const stylesheets = [];
       
-      // Add page break classes to major sections
-      const sections = element.querySelectorAll('h2, .mb-8, .mb-6');
-      sections.forEach((section, index) => {
-        const sectionEl = section as HTMLElement;
-        sectionEl.style.pageBreakInside = 'avoid';
-        sectionEl.style.breakInside = 'avoid';
-        if (index > 0 && index % 2 === 0) { // Every 2nd major section
-          sectionEl.style.pageBreakBefore = 'auto';
-        }
+      const styleElements = document.querySelectorAll('style');
+      styleElements.forEach(style => {
+        stylesheets.push(style.textContent || '');
       });
       
-      // Prevent orphaned content
-      const textElements = element.querySelectorAll('p, li, div');
-      textElements.forEach(el => {
-        const htmlEl = el as HTMLElement;
-        htmlEl.style.orphans = '2';
-        htmlEl.style.widows = '2';
-        htmlEl.style.pageBreakInside = 'avoid';
-      });
-      
-      // Multi-page PDF generation options with better page handling
-      const options = {
-        margin: [0.75, 0.75, 0.75, 0.75], // Better margins
-        filename: finalFileName,
-        image: { 
-          type: 'jpeg', 
-          quality: 0.95
-        },
-        html2canvas: {
-          scale: 1.8, // Slightly reduced for better text rendering
-          useCORS: true,
-          allowTaint: false,
-          backgroundColor: '#ffffff',
-          logging: false,
-          letterRendering: true,
-          foreignObjectRendering: false,
-          removeContainer: false,
-          imageTimeout: 30000,
-          height: null, // Allow full height capture
-          width: 794, // A4 width in pixels
-          windowWidth: 1200,
-          windowHeight: Math.max(element.offsetHeight + 200, 1600),
-          scrollX: 0,
-          scrollY: 0,
-          onclone: function(clonedDoc) {
-            // Apply PDF-specific styles to cloned document
-            const style = clonedDoc.createElement('style');
-            style.textContent = `
-              * { 
-                -webkit-print-color-adjust: exact !important; 
-                color-adjust: exact !important;
-                print-color-adjust: exact !important;
-                box-sizing: border-box !important;
-              }
-              h1, h2, h3, h4, h5, h6 {
-                page-break-after: avoid !important;
-                page-break-inside: avoid !important;
-                orphans: 3 !important;
-                widows: 3 !important;
-              }
-              .mb-8, .mb-6, .space-y-6 > * {
-                page-break-inside: avoid !important;
-                orphans: 2 !important;
-                widows: 2 !important;
-              }
-              ul, ol {
-                page-break-inside: avoid !important;
-              }
-              li {
-                page-break-inside: avoid !important;
-                orphans: 2 !important;
-                widows: 2 !important;
-              }
-              @page { 
-                margin: 0.75in; 
-                size: letter; 
-                orphans: 2;
-                widows: 2;
-              }
-            `;
-            clonedDoc.head.appendChild(style);
+      const linkElements = document.querySelectorAll('link[rel="stylesheet"]');
+      for (const link of linkElements) {
+        try {
+          const response = await fetch(link.href);
+          if (response.ok) {
+            const cssText = await response.text();
+            stylesheets.push(cssText);
           }
-        },
-        jsPDF: {
-          unit: 'in',
-          format: 'letter',
-          orientation: 'portrait',
-          compress: true,
-          precision: 16
-        },
-        pagebreak: {
-          mode: ['css', 'legacy'],
-          before: ['.page-break-before'],
-          after: ['.page-break-after'], 
-          avoid: ['h1', 'h2', 'h3', '.mb-8', '.mb-6', 'ul', 'ol']
+        } catch (e) {
+          console.warn('Could not load stylesheet:', link.href);
         }
-      };
+      }
 
-      // Generate PDF
-      const pdfResult = await html2pdf()
-        .set(options)
-        .from(element)
-        .toPdf()
-        .get('pdf');
+      // Step 3: Add MINIMAL page break CSS that preserves original styling
+      const universalPageBreakCss = `
+        @page {
+          size: Letter;
+          margin: 0.5in;
+        }
 
-      // Save the PDF
-      pdfResult.save(finalFileName);
-      console.log('🎉 Professional PDF download completed');
+        body {
+          margin: 0;
+          padding: 0;
+        }
+
+        /* ONLY color preservation - don't override fonts or layout */
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+
+        /* MINIMAL page break controls - only what's necessary */
+        .force-new-page {
+          page-break-before: always;
+          break-before: page;
+        }
+
+        .keep-together {
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+
+        .allow-breaking {
+          page-break-inside: auto;
+          break-inside: auto;
+        }
+
+        /* Prevent headers from being separated - but don't override styling */
+        h1, h2, h3, h4, h5, h6 {
+          page-break-after: avoid;
+          break-after: avoid;
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+
+        /* Keep first few sections together */
+        #resume-content > *:first-child,
+        #resume-content > *:nth-child(2),
+        #resume-content > *:nth-child(3) {
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+
+        /* PRESERVE original layout - don't force changes */
+        #resume-content {
+          width: 100%;
+          overflow: visible;
+        }
+        
+        /* Core Competencies specific - preserve grid/flex layouts */
+        [class*="competencies"],
+        [class*="skills"],
+        .grid,
+        .grid-cols-2,
+        .grid-cols-3,
+        .grid-cols-4,
+        .flex,
+        .flex-wrap {
+          /* Preserve original display and layout properties */
+        }
+      `;
+
+      stylesheets.push(universalPageBreakCss);
+
+      const html = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="UTF-8">
+            <title>Resume</title>
+            <style>
+              ${stylesheets.join('\n')}
+            </style>
+          </head>
+          <body>
+            ${element.outerHTML}
+          </body>
+        </html>
+      `;
+
+      setPdfGenerationType('Generating PDF with enhanced settings...');
+
+      const response = await fetch('http://localhost:3007/api/generate-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          html,
+          options: {
+            format: 'Letter',
+            margin: '0.5in',
+            scale: 1.0,
+            printBackground: true,
+            preferCSSPageSize: true,
+            waitForFonts: true,
+            timeout: 30000
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Server response:', errorText);
+        throw new Error(`PDF generation failed: ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sanitizeFilename(selectedTemplate.name || 'resume')}-fixed-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      console.log('✅ Fixed PDF generated successfully');
 
     } catch (error) {
-      console.error('❌ Professional PDF generation failed:', error);
-      alert(`PDF generation failed: ${error.message}. Please try again.`);
+      console.error('❌ PDF generation failed:', error);
+      alert(`Failed to generate PDF: ${error.message}\n\nTry the regular 'Download PDF' button as fallback.`);
+    } finally {
+      setPdfGenerating(false);
+      setPdfGenerationType('');
+    }
+  };
+
+  // Smart page break function specifically designed for your resume content
+  const applyUniversalPageBreaks = async (container: HTMLElement) => {
+    console.log('🔍 Analyzing resume content structure...');
+    
+    // Since you have 7 experience items, let's be smarter about breaks
+    const PAGE_HEIGHT = 11 * 96; // 11 inches at 96 DPI
+    const MARGIN_HEIGHT = 0.5 * 96 * 2; // Top and bottom margins
+    const USABLE_HEIGHT = PAGE_HEIGHT - MARGIN_HEIGHT; // ~960px usable
+    
+    console.log(`📏 Page dimensions: ${PAGE_HEIGHT}px total, ${USABLE_HEIGHT}px usable`);
+    console.log(`📊 Container height: ${container.offsetHeight}px`);
+    
+    // Strategy: Since you have lots of experience items, let's break intelligently
+    // 1. Keep header + summary on first page
+    // 2. Break experience section across pages as needed
+    // 3. Keep education/projects together if possible
+    
+    // Find all child elements of the resume container
+    const directChildren = Array.from(container.children) as HTMLElement[];
+    console.log(`📊 Found ${directChildren.length} direct children`);
+    
+    let currentPageHeight = 0;
+    let pageNumber = 1;
+    
+    directChildren.forEach((child, index) => {
+      const rect = child.getBoundingClientRect();
+      const elementHeight = rect.height;
+      const elementText = child.textContent?.trim().substring(0, 50) + '...';
+      
+      console.log(`Element ${index}: ${child.tagName}.${child.className} - ${elementHeight}px - "${elementText}"`);
+      
+      // Check if this element would cause page overflow - BE MORE LENIENT
+      const wouldOverflow = currentPageHeight + elementHeight > USABLE_HEIGHT * 1.1; // Allow 10% overflow
+      const isFirstOnPage = currentPageHeight < 200; // More generous threshold
+      const isVeryTall = elementHeight > USABLE_HEIGHT * 0.7; // Only break very tall sections
+      
+      if (wouldOverflow && !isFirstOnPage && isVeryTall) {
+        // Start new page ONLY for very tall sections that would definitely overflow
+        child.style.pageBreakBefore = 'always';
+        child.style.breakBefore = 'page';
+        child.classList.add('force-new-page');
+        currentPageHeight = elementHeight;
+        pageNumber++;
+        console.log(`📄 Page ${pageNumber} starts with: ${child.tagName}.${child.className} (${elementHeight}px)`);
+      } else {
+        currentPageHeight += elementHeight;
+        if (wouldOverflow) {
+          console.log(`📏 Element overflows but keeping on same page: ${child.className} (${elementHeight}px)`);
+        }
+      }
+      
+      // Determine break behavior based on content - LESS AGGRESSIVE
+      const isExperienceSection = child.textContent?.toLowerCase().includes('professional experience') || 
+                                  child.textContent?.toLowerCase().includes('work experience') ||
+                                  child.className?.toLowerCase().includes('experience');
+      
+      const isCoreCompetencies = child.textContent?.toLowerCase().includes('core competencies') ||
+                                 child.textContent?.toLowerCase().includes('skills') ||
+                                 child.className?.toLowerCase().includes('competencies') ||
+                                 child.className?.toLowerCase().includes('skills');
+      
+      const isHeaderSection = index < 3; // First three elements are usually header/summary/competencies
+      
+      if (isHeaderSection) {
+        // Never break header sections - PRESERVE ORIGINAL STYLING
+        child.style.pageBreakInside = 'avoid';
+        child.style.breakInside = 'avoid';
+        child.classList.add('keep-together');
+        console.log(`👍 Keeping header section together: ${child.className}`);
+        
+        // DON'T add any additional styling that might interfere with Core Competencies
+        if (isCoreCompetencies) {
+          console.log(`🎨 Preserving Core Competencies styling: ${child.className}`);
+          // Remove any conflicting styles that might have been added
+          child.style.display = '';
+          child.style.flexDirection = '';
+          child.style.gridTemplateColumns = '';
+        }
+      } else if (isExperienceSection && elementHeight > USABLE_HEIGHT * 0.8) {
+        // Only break VERY large experience sections (80%+ of page)
+        child.style.pageBreakInside = 'auto';
+        child.style.breakInside = 'auto';
+        child.classList.add('allow-breaking');
+        console.log(`⚙️ Allowing large experience section to break: ${child.className} (${elementHeight}px)`);
+        
+        // Look for individual experience items within this section
+        const experienceItems = child.querySelectorAll('div, article, section');
+        experienceItems.forEach((item, itemIndex) => {
+          const itemHeight = (item as HTMLElement).getBoundingClientRect().height;
+          if (itemHeight > 200 && itemHeight < USABLE_HEIGHT * 0.5) {
+            // Only avoid breaks for reasonably-sized items
+            (item as HTMLElement).style.pageBreakInside = 'avoid';
+            (item as HTMLElement).style.breakInside = 'avoid';
+          }
+        });
+      } else {
+        // Other sections - MINIMAL intervention
+        child.style.pageBreakInside = 'avoid';
+        child.style.breakInside = 'avoid';
+        child.classList.add('keep-together');
+        console.log(`🔒 Lightly protecting section: ${child.className} (${elementHeight}px)`);
+      }
+    });
+    
+    // Special rules for headers
+    const allHeaders = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
+    allHeaders.forEach((header, index) => {
+      (header as HTMLElement).style.pageBreakAfter = 'avoid';
+      (header as HTMLElement).style.breakAfter = 'avoid';
+      (header as HTMLElement).style.pageBreakInside = 'avoid';
+      (header as HTMLElement).style.breakInside = 'avoid';
+      console.log(`🏷️ Protected header ${index + 1}: "${header.textContent?.trim().substring(0, 30)}"`);
+    });
+    
+    // Check for wasted space and fix it - REMOVE AGGRESSIVE BREAKS
+    const firstPageElements = directChildren.filter(child => 
+      !child.classList.contains('force-new-page')
+    );
+    
+    const firstPageHeight = firstPageElements.reduce((total, child) => {
+      return total + child.getBoundingClientRect().height;
+    }, 0);
+    
+    console.log(`📄 First page content: ${firstPageHeight}px of ${USABLE_HEIGHT}px available`);
+    
+    // If there's a lot of wasted space, remove unnecessary page breaks
+    if (firstPageHeight < USABLE_HEIGHT * 0.6) {
+      console.log('🔄 First page has lots of empty space - removing aggressive page breaks');
+      
+      // Find elements that were forced to new pages unnecessarily
+      directChildren.forEach((child, index) => {
+        if (child.classList.contains('force-new-page')) {
+          const childHeight = child.getBoundingClientRect().height;
+          if (firstPageHeight + childHeight < USABLE_HEIGHT * 1.1) {
+            // This element could fit on the first page
+            child.style.pageBreakBefore = '';
+            child.style.breakBefore = '';
+            child.classList.remove('force-new-page');
+            console.log(`✂️ Removed unnecessary page break from: ${child.className}`);
+          }
+        }
+      });
+    }
+    
+    console.log(`✅ Applied smart page breaks across ${pageNumber} estimated pages`);
+  };
+
+  // DEBUG: Simple PDF generation without any page break optimization
+  const handleSimplePdf = async () => {
+    if (!selectedTemplate) {
+      alert('Please select a template first.');
+      return;
+    }
+
+    const element = document.getElementById('resume-content');
+    if (!element) {
+      alert('Resume content not found.');
+      return;
+    }
+
+    if (pdfGenerating) return;
+
+    try {
+      setPdfGenerating(true);
+      setPdfGenerationType('Generating simple PDF for debugging...');
+
+      console.log('🐛 DEBUG: Generating simple PDF without optimizations...');
+      
+      // Log element info for debugging
+      console.log('Element info:', {
+        id: element.id,
+        tagName: element.tagName,
+        className: element.className,
+        offsetWidth: element.offsetWidth,
+        offsetHeight: element.offsetHeight,
+        scrollHeight: element.scrollHeight,
+        textContentLength: element.textContent?.length || 0
+      });
+      
+      // Create minimal HTML
+      const minimalHtml = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="UTF-8">
+            <title>Debug Resume</title>
+            <style>
+              @page {
+                size: Letter;
+                margin: 0.5in;
+              }
+              
+              body {
+                font-family: Arial, sans-serif;
+                line-height: 1.4;
+                margin: 0;
+                padding: 0;
+                font-size: 12px;
+              }
+              
+              * {
+                box-sizing: border-box;
+              }
+              
+              /* Minimal page break rules */
+              h1, h2, h3 {
+                page-break-after: avoid;
+                margin: 12px 0 8px 0;
+              }
+              
+              p {
+                margin: 6px 0;
+              }
+              
+              #resume-content {
+                width: 100%;
+                max-width: none;
+                margin: 0;
+                padding: 0;
+              }
+            </style>
+          </head>
+          <body>
+            ${element.innerHTML}
+          </body>
+        </html>
+      `;
+      
+      console.log('HTML length:', minimalHtml.length);
+      console.log('Sending to server...');
+      
+      const response = await fetch('http://localhost:3007/api/generate-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          html: minimalHtml,
+          options: {
+            format: 'Letter',
+            margin: '0.5in',
+            scale: 1.0,
+            printBackground: true,
+            preferCSSPageSize: false,
+            timeout: 60000 // Longer timeout
+          }
+        })
+      });
+      
+      console.log('Server response status:', response.status);
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Server error:', errorText);
+        throw new Error(`Server returned ${response.status}: ${errorText}`);
+      }
+      
+      const blob = await response.blob();
+      console.log('PDF blob size:', blob.size);
+      
+      if (blob.size < 1000) {
+        console.warn('PDF seems very small, might be empty');
+      }
+      
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `debug-resume-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      console.log('✅ Debug PDF generated');
+      
+    } catch (error) {
+      console.error('❌ Debug PDF failed:', error);
+      alert(`Debug PDF failed: ${error.message}`);
+    } finally {
+      setPdfGenerating(false);
+      setPdfGenerationType('');
+    }
+  };
+
+  // SIMPLE: Just generate PDF without any fancy optimization - this should work
+  const handleSimpleWorkingPdf = async () => {
+    if (!selectedTemplate) {
+      alert('Please select a template first.');
+      return;
+    }
+
+    const element = document.getElementById('resume-content');
+    if (!element) {
+      alert('Resume content not found.');
+      return;
+    }
+
+    if (pdfGenerating) return;
+
+    try {
+      setPdfGenerating(true);
+      setPdfGenerationType('Generating PDF without optimizations...');
+
+      console.log('🔧 SIMPLE APPROACH: Just send HTML as-is to server...');
+      
+      // Get ONLY the basic stylesheets - no complex processing
+      const allStyles = Array.from(document.styleSheets)
+        .map(sheet => {
+          try {
+            return Array.from(sheet.cssRules).map(rule => rule.cssText).join('\n');
+          } catch (e) {
+            return '';
+          }
+        })
+        .join('\n');
+      
+      // Create basic HTML with NO page break interference
+      const basicHtml = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="UTF-8">
+            <title>Resume</title>
+            <style>
+              ${allStyles}
+              
+              /* ONLY essential PDF rules - nothing else */
+              @page {
+                size: Letter;
+                margin: 0.5in;
+              }
+              
+              body {
+                margin: 0;
+                padding: 0;
+              }
+              
+              /* Let content flow naturally - NO forced breaks */
+              * {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
+            </style>
+          </head>
+          <body>
+            ${element.outerHTML}
+          </body>
+        </html>
+      `;
+      
+      console.log('HTML ready, sending to server...');
+      
+      const response = await fetch('http://localhost:3007/api/generate-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          html: basicHtml,
+          options: {
+            format: 'Letter',
+            margin: '0.5in',
+            scale: 1.0,
+            printBackground: true,
+            preferCSSPageSize: false, // Let Puppeteer handle page sizing
+            timeout: 30000
+          }
+        })
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Server error: ${response.status}`);
+      }
+      
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sanitizeFilename(selectedTemplate.name || 'resume')}-simple-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      console.log('✅ Simple PDF generated successfully');
+      
+    } catch (error) {
+      console.error('❌ Simple PDF failed:', error);
+      alert(`Simple PDF generation failed: ${error.message}`);
     } finally {
       setPdfGenerating(false);
       setPdfGenerationType('');
@@ -1043,7 +1711,7 @@ export default function ResumeOptimizer() {
                   </div>
                   <div className="p-2 flex justify-start" style={{ overflow: 'visible' }}>
                     <div className="bg-white rounded-lg w-full max-w-4xl mx-auto" style={{ overflow: 'visible' }}>
-                      <div id='resume-content' className="resume-content" style={{ overflowY: 'visible', maxHeight: 'none', height: 'auto' }}>
+                      <div id='resume-content' className="resume-content pdf-friendly" style={{ overflowY: 'visible', maxHeight: 'none', height: 'auto', background: 'white', width: '8.5in', minHeight: '11in', padding: '0.5in', margin: '0 auto' }}>
                         <FinalResumePreview data={{...selectedTemplate.content, style: selectedTemplate.style, templateName: selectedTemplate.name}} />
                       </div>
                     </div>
@@ -1065,27 +1733,40 @@ export default function ResumeOptimizer() {
                     <p className="text-sm text-gray-600">Get your professionally optimized resume</p>
                   </div>
                   <div className="space-y-4">
-                    {/* Enhanced Download PDF Button */}
                     {/* Single Download PDF Button */}
-                    <button 
-                      onClick={handleAlternativePdf}
+                    <button
+                      onClick={paymentComplete ? handleAlternativePdf : handlePaymentClick}
                       disabled={pdfGenerating}
-                      className={`w-full ${pdfGenerating ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-teal-500 to-cyan-600 hover:from-teal-600 hover:to-cyan-700'} text-white px-4 py-3.5 rounded-xl font-bold flex items-center justify-center space-x-2 transition-all duration-300 shadow-lg hover:shadow-xl`}
+                      className={`w-full ${pdfGenerating ? 'bg-gray-400 cursor-not-allowed' : paymentComplete ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700' : 'bg-gradient-to-r from-teal-500 to-cyan-600 hover:from-teal-600 hover:to-cyan-700'} text-white px-4 py-3.5 rounded-xl font-bold flex items-center justify-center space-x-2 transition-all duration-300 shadow-lg hover:shadow-xl`}
                     >
                       {pdfGenerating ? (
                         <>
                           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                           <span>{pdfGenerationType || 'Generating PDF...'}</span>
                         </>
-                      ) : (
+                      ) : paymentComplete ? (
                         <>
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                           </svg>
                           <span>Download PDF</span>
                         </>
+                      ) : (
+                        <>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                          </svg>
+                          <span>Pay ₹199 & Download</span>
+                        </>
                       )}
                     </button>
+
+                    <div className="text-xs text-gray-600 text-center mt-3">
+                      <div className="p-2 bg-teal-50 rounded-lg border border-teal-200">
+                        <p className="font-medium text-teal-800">✨ Optimized PDF Generation</p>
+                        <p className="text-teal-700">Matches preview with smart page breaks</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
 

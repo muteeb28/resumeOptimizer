@@ -498,7 +498,7 @@ export function initializeGeminiAI() {
 
   try {
     genAI = new GoogleGenerativeAI(apiKey);
-    model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
     console.log('✅ Gemini AI initialized successfully');
     return true;
   } catch (error) {

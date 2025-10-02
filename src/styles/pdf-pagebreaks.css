@@ -1,0 +1,267 @@
+/* Advanced PDF Page Break Control */
+/* This CSS specifically handles page breaks in Puppeteer-generated PDFs */
+
+/* === PAGE SETUP === */
+@page {
+  size: Letter;
+  margin: 0.5in;
+}
+
+/* === GLOBAL PAGE BREAK RULES === */
+* {
+  box-sizing: border-box;
+}
+
+/* Prevent page breaks inside these elements */
+.no-page-break,
+.resume-section,
+.experience-item,
+.education-item,
+.project-item,
+.skills-section,
+.contact-info {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  orphans: 3;
+  widows: 3;
+}
+
+/* Headers should not be separated from their content */
+h1, h2, h3, h4, h5, h6 {
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* Lists should try to stay together */
+ul, ol {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* Keep list items with their content */
+li {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* === STRATEGIC PAGE BREAKS === */
+/* Force page breaks before these elements if needed */
+.page-break-before {
+  page-break-before: always !important;
+  break-before: page !important;
+}
+
+.page-break-after {
+  page-break-after: always !important;
+  break-after: page !important;
+}
+
+/* Allow page breaks in these containers */
+.allow-page-break {
+  page-break-inside: auto !important;
+  break-inside: auto !important;
+}
+
+/* === SECTION-SPECIFIC RULES === */
+
+/* Main resume container */
+.resume-container {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+/* Header section should never break */
+.resume-header {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+}
+
+/* Experience section can break, but items within shouldn't */
+.experience-section {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+.experience-item {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  margin-bottom: 1rem;
+  /* Add minimum space requirement */
+  min-height: 2in;
+}
+
+/* If experience item is too tall, allow breaking at description */
+.experience-item .job-description {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+.experience-item .job-header {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+}
+
+/* Education section */
+.education-section {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+.education-item {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  margin-bottom: 0.5rem;
+}
+
+/* Skills section should try to stay together */
+.skills-section {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* If skills section is too long, allow breaking within skill groups */
+.skill-group {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+.skill-category {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+}
+
+/* === GRID AND LAYOUT HANDLING === */
+/* Prevent grid items from breaking badly */
+.grid-item {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* For multi-column layouts */
+.two-column {
+  column-count: 2;
+  column-gap: 1in;
+  column-fill: balance;
+}
+
+.two-column > * {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  break-inside: avoid-column !important;
+}
+
+/* === HEIGHT-BASED RULES === */
+/* Elements that are too tall should be allowed to break */
+.tall-content {
+  page-break-inside: auto !important;
+  break-inside: auto !important;
+}
+
+/* Short content should stay together */
+.short-content {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* === SPACING ADJUSTMENTS FOR PAGE BREAKS === */
+/* Add extra space before sections that might start a new page */
+.section-with-break-space {
+  margin-top: 0.25in;
+}
+
+/* Reduce spacing near page boundaries */
+.near-page-break {
+  margin-bottom: 0.1in;
+}
+
+/* === DEBUGGING AIDS === */
+/* Use these classes during development to visualize page breaks */
+.debug-page-break::before {
+  content: "--- PAGE BREAK ---";
+  display: block;
+  text-align: center;
+  color: red;
+  font-size: 12px;
+  margin: 0.5rem 0;
+  border-top: 2px dashed red;
+  border-bottom: 2px dashed red;
+  padding: 0.25rem;
+}
+
+/* === MEDIA QUERIES FOR DIFFERENT PAGE SIZES === */
+@media print {
+  /* Ensure all page break rules are applied during print */
+  body {
+    line-height: 1.3;
+  }
+  
+  /* Slightly reduce font sizes if content is too tight */
+  .tight-layout {
+    font-size: 0.9em;
+    line-height: 1.2;
+  }
+}
+
+/* === ADVANCED: CONTENT-AWARE BREAKS === */
+/* These classes can be applied dynamically based on content measurement */
+.fits-on-page {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.too-tall-for-page {
+  page-break-inside: auto !important;
+  break-inside: auto !important;
+}
+
+.start-new-page {
+  page-break-before: always !important;
+  break-before: page !important;
+}
+
+/* === SPECIFIC RESUME ELEMENTS === */
+/* Contact information */
+.contact-info {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+}
+
+/* Professional summary */
+.professional-summary {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* Project items */
+.project-item {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+  margin-bottom: 1rem;
+}
+
+.project-item .project-description {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+
+/* Certification lists */
+.certifications {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+/* Awards and achievements */
+.awards-section {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}

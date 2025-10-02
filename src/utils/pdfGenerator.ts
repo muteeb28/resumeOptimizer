@@ -351,35 +351,56 @@ export class EnhancedPDFGenerator {
         removeContainer: false,
         imageTimeout: 30000,
         width: options.format === 'letter' ? 816 : 794, // Letter: 8.5in, A4: 8.27in at 96 DPI
-        height: options.format === 'letter' ? 1056 : 1123, // Letter: 11in, A4: 11.7in at 96 DPI
         windowWidth: 1200,
-        windowHeight: 1600,
         scrollX: 0,
         scrollY: 0,
         onclone: (clonedDoc: Document) => {
+          // Copy all stylesheets from the original document
+          const allStylesheets = document.querySelectorAll('link[rel="stylesheet"], style');
+          allStylesheets.forEach((stylesheet) => {
+            const clonedStylesheet = stylesheet.cloneNode(true);
+            clonedDoc.head.appendChild(clonedStylesheet);
+          });
+
           // Apply additional PDF-specific styles to cloned document
           const style = clonedDoc.createElement('style');
           style.textContent = `
-            * { 
-              -webkit-print-color-adjust: exact !important; 
+            * {
+              -webkit-print-color-adjust: exact !important;
               color-adjust: exact !important;
               print-color-adjust: exact !important;
               box-sizing: border-box !important;
             }
-            @page { 
-              margin: ${Array.isArray(options.margin) ? options.margin.map(m => `${m}in`).join(' ') : `${options.margin}in`}; 
-              size: ${options.format}; 
+            @page {
+              margin: ${Array.isArray(options.margin) ? options.margin.map(m => `${m}in`).join(' ') : `${options.margin}in`};
+              size: ${options.format};
             }
-            body { margin: 0; padding: 0; }
+            body {
+              margin: 0;
+              padding: 0;
+            }
+            /* Prevent awkward page breaks */
+            section, .resume-section, [class*="section"] {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            .experience-item, .education-item, .project-item, [class*="item"] {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            h1, h2, h3, h4, h5, h6 {
+              page-break-after: avoid !important;
+              break-after: avoid !important;
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
+            }
+            /* Ensure continuous flow */
+            .pdf-resume-container {
+              page-break-inside: auto !important;
+              break-inside: auto !important;
+            }
           `;
           clonedDoc.head.appendChild(style);
-
-          // Ensure the PDF-optimized CSS is loaded in the cloned document
-          const existingPdfStyles = document.querySelector('link[href*="pdf-optimized"], style[data-pdf-optimized]');
-          if (existingPdfStyles) {
-            const clonedStyles = existingPdfStyles.cloneNode(true);
-            clonedDoc.head.appendChild(clonedStyles);
-          }
         }
       },
       jsPDF: {
@@ -390,10 +411,10 @@ export class EnhancedPDFGenerator {
         precision: 16
       },
       pagebreak: {
-        mode: ['avoid-all', 'css'],
-        before: '.pdf-page-break-before',
-        after: '.pdf-page-break-after',
-        avoid: '.pdf-no-break, .pdf-section, .pdf-experience-item, .pdf-education-item'
+        mode: ['css', 'legacy'],
+        before: '.page-break-before',
+        after: '.page-break-after',
+        avoid: 'section, .resume-section, .experience-item, .education-item, .project-item, h2, h3'
       }
     };
   }

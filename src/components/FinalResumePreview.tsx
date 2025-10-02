@@ -12,13 +12,17 @@ const FinalResumePreview: React.FC<FinalResumePreviewProps> = ({ data }) => {
   
   // Determine if this should be multi-page based on content and original structure
   const originalPageCount = data.originalPageCount || 1;
-  const isMultiPage = originalPageCount > 1 || 
-    (data.experience?.length > 3) || 
-    (data.summary?.length > 300 && data.experience?.length > 2);
-  
+  const hasProjects = data.projects && data.projects.length > 0;
+  const isMultiPage = originalPageCount > 1 ||
+    (data.experience?.length > 3) ||
+    (data.summary?.length > 300 && data.experience?.length > 2) ||
+    hasProjects; // Force multi-page if projects exist
+
   console.log('📄 [FinalResumePreview] Rendering:', {
     originalPageCount,
     isMultiPage,
+    hasProjects,
+    projectsCount: data.projects?.length || 0,
     experienceCount: data.experience?.length || 0,
     summaryLength: data.summary?.length || 0
   });

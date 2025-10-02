@@ -1,5 +1,6 @@
 /* Import PDF-optimized styles first */
 @import './styles/pdf-optimized.css';
+@import './styles/pdf-pagebreaks.css';
 
 @tailwind base;
 @tailwind components;
