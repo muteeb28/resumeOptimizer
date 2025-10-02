@@ -295,7 +295,7 @@ function createPagePreservationPrompt(resumeText, targetRole, originalPageCount)
     `${originalPageCount}-page resume - PRESERVE ALL content` :
     `Single-page resume - keep concise`;
 
-  return `Professional resume optimizer for ${targetRole}.
+  return `You are a professional resume optimizer for ${targetRole}.
 
 Resume (${originalPageCount} pages):
 ${truncatedResume}
@@ -303,7 +303,9 @@ ${truncatedResume}
 Extract ALL sections: name, contact, summary, skills, experience, education, projects, certifications.
 Optimize for ATS and ${targetRole} role.
 
-Return JSON:
+IMPORTANT: You MUST create EXACTLY TWO templates with different styles.
+
+Return this EXACT JSON structure with TWO templates:
 {
   "templates": [
     {
@@ -350,10 +352,13 @@ Return JSON:
   "keyChanges": "Summary of key changes"
 }
 
-CRITICAL:
+CRITICAL REQUIREMENTS:
+- You MUST return EXACTLY TWO templates in the templates array
+- First template style MUST be "senior-modern"
+- Second template style MUST be "concise-classic"
 - Extract ALL projects from resume (check "Projects:", "Key Projects:", "Personal Projects:" sections)
 - If projects exist, include them with name, description, technologies
-- Return ONLY valid JSON
+- Return ONLY valid JSON (no markdown, no extra text)
 - ${originalPageCount > 1 ? 'PRESERVE ALL content' : 'Keep single-page appropriate'}`;
 }
 

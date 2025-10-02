@@ -17,7 +17,6 @@ import fs from 'fs';
 import { optimizeResumeWithPagePreservation } from './services/enhancedResumeOptimizer.js';
 import { extractTextFromFileWithStructure, extractTextFromFile, cleanExtractedText } from './services/enhancedFileProcessor.js';
 import { generatePDF, generatePDFFromURL } from './services/pdfGenerator.js';
-import { createPaymentTransaction, verifyPayment, getPaymentStatus } from './services/easebuzzPayment.js';
 
 const app = express();
 const PORT = process.env.PORT || 3007;
@@ -456,88 +455,6 @@ app.post('/api/generate-pdf', async (req, res) => {
     res.status(500).json({
       success: false,
       error: error.message || 'Failed to generate PDF'
-    });
-  }
-});
-
-// Payment Gateway Routes
-
-// Create payment transaction
-app.post('/api/payment/create', async (req, res) => {
-  try {
-    console.log('💳 Creating payment transaction...');
-
-    const { firstname, email, phone, amount } = req.body;
-
-    // Validation
-    if (!firstname || !email) {
-      return res.status(400).json({
-        success: false,
-        error: 'Name and email are required'
-      });
-    }
-
-    const paymentData = {
-      firstname,
-      email,
-      phone: phone || '9999999999',
-      amount: amount || '199',
-      productinfo: 'AI Resume Optimization - PDF Download',
-      surl: `http://localhost:${PORT}/api/payment/success`,
-      furl: `http://localhost:${PORT}/api/payment/failure`
-    };
-
-    const result = await createPaymentTransaction(paymentData);
-
-    console.log('✅ Payment transaction created successfully');
-    res.json(result);
-
-  } catch (error) {
-    console.error('❌ Payment creation error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-// Payment success callback
-app.post('/api/payment/success', async (req, res) => {
-  try {
-    console.log('✅ Payment success callback received');
-
-    const verificationResult = await verifyPayment(req.body);
-
-    if (verificationResult.success) {
-      // Redirect to frontend with success status
-      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5174'}?status=success&txnid=${verificationResult.txnid}`);
-    } else {
-      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5174'}?status=failure`);
-    }
-
-  } catch (error) {
-    console.error('❌ Payment success handler error:', error);
-    res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5174'}?status=failure`);
-  }
-});
-
-// Payment failure callback
-app.post('/api/payment/failure', async (req, res) => {
-  console.log('❌ Payment failure callback received');
-  res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5174'}?status=failure&txnid=${req.body.txnid || 'unknown'}`);
-});
-
-// Get payment status
-app.get('/api/payment/status/:txnid', async (req, res) => {
-  try {
-    const { txnid } = req.params;
-    const status = await getPaymentStatus(txnid);
-    res.json(status);
-  } catch (error) {
-    console.error('❌ Payment status error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
     });
   }
 });
