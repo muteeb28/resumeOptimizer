@@ -8,8 +8,7 @@ export default function HeroSection() {
   };
 
   const handleShortlistingClick = () => {
-    // Add functionality to handle shortlisting analysis
-    console.log('Check Shortlisting clicked');
+    navigate('/coming-soon');
   };
 
   const handleKeyDown = (event: React.KeyboardEvent, action: () => void) => {

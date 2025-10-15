@@ -134,7 +134,7 @@ export default function TemplatesSection() {
   }
 
   return (
-    <section className="container mx-auto px-12 md:px-16 lg:px-24 xl:px-32 py-16 max-w-8xl">
+    <section id="templates" className="container mx-auto px-12 md:px-16 lg:px-24 xl:px-32 py-16 max-w-8xl">
       {/* Header */}
       <div className="text-center mb-12">
         <div className="inline-flex items-center space-x-2 bg-gradient-to-r from-teal-50 to-cyan-50 border border-teal-100 px-4 py-2 rounded-full mb-6 shadow-sm">

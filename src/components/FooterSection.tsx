@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 
 export default function FooterSection() {
   const [email, setEmail] = useState('')
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault()
@@ -11,8 +13,25 @@ export default function FooterSection() {
     setEmail('')
   }
 
+  const scrollToSection = (sectionId: string) => {
+    if (location.pathname !== '/') {
+      navigate('/');
+      setTimeout(() => {
+        const element = document.getElementById(sectionId);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 100);
+    } else {
+      const element = document.getElementById(sectionId);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }
+
   return (
-    <footer className="mt-20">
+    <footer id="footer" className="mt-20">
       {/* CTA Banner Section */}
       <div className="bg-gradient-to-r from-teal-500 via-teal-600 to-cyan-600 text-white">
         <div className="container mx-auto px-12 md:px-16 lg:px-24 xl:px-32 py-16 max-w-7xl">
@@ -124,10 +143,32 @@ export default function FooterSection() {
             <div>
               <h4 className="font-bold text-gray-900 mb-4">PRODUCT</h4>
               <ul className="space-y-3">
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Templates</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Pricing</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">How It Works</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Examples</a></li>
+                <li>
+                  <button
+                    onClick={() => scrollToSection('templates')}
+                    className="text-gray-600 hover:text-teal-600 transition-colors duration-200 text-left"
+                  >
+                    Templates
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => scrollToSection('pricing')}
+                    className="text-gray-600 hover:text-teal-600 transition-colors duration-200 text-left"
+                  >
+                    Pricing
+                  </button>
+                </li>
+                <li>
+                  <Link to="/coming-soon" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    How It Works
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/coming-soon" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Examples
+                  </Link>
+                </li>
               </ul>
             </div>
 
@@ -135,10 +176,26 @@ export default function FooterSection() {
             <div>
               <h4 className="font-bold text-gray-900 mb-4">RESOURCES</h4>
               <ul className="space-y-3">
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Resume Tips</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Career Guide</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">ATS Guide</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Job Search</a></li>
+                <li>
+                  <Link to="/resume-tips" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Resume Tips
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/career-guide" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Career Guide
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/ats-guide" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    ATS Guide
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/job-search" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Job Search
+                  </Link>
+                </li>
               </ul>
             </div>
 
@@ -146,11 +203,34 @@ export default function FooterSection() {
             <div>
               <h4 className="font-bold text-gray-900 mb-4">SUPPORT</h4>
               <ul className="space-y-3">
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Help Center</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Contact Us</a></li>
-                <li><Link to='/refund-policy' className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Refund Policy</Link></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">FAQ</a></li>
-                <li><a href="#" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">Status</a></li>
+                <li>
+                  <Link to="/coming-soon" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Help Center
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    onClick={() => scrollToSection('footer')}
+                    className="text-gray-600 hover:text-teal-600 transition-colors duration-200 text-left"
+                  >
+                    Contact Us
+                  </button>
+                </li>
+                <li>
+                  <Link to='/refund-policy' className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Refund Policy
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/coming-soon" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    FAQ
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/coming-soon" className="text-gray-600 hover:text-teal-600 transition-colors duration-200">
+                    Status
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>
