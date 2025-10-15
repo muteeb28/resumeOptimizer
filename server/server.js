@@ -17,6 +17,7 @@ import fs from 'fs';
 import { optimizeResumeWithPagePreservation } from './services/enhancedResumeOptimizer.js';
 import { extractTextFromFileWithStructure, extractTextFromFile, cleanExtractedText } from './services/enhancedFileProcessor.js';
 import { generatePDF, generatePDFFromURL } from './services/pdfGenerator.js';
+import { initiatePayment } from './services/initiatePayment.js';
 
 const app = express();
 const PORT = process.env.PORT || 3007;
@@ -455,6 +456,39 @@ app.post('/api/generate-pdf', async (req, res) => {
     res.status(500).json({
       success: false,
       error: error.message || 'Failed to generate PDF'
+    });
+  }
+});
+
+// payment related routes
+app.post("/api/initiate-payment", async (req, res) => {
+  console.log('laksdfj');
+  try {
+    const paymentData = {
+      amount: 199,
+      firstname: "john doe",
+      email: "testing@gmail.com",
+      phone: "8983928392",
+      productinfo: "resume template",
+      surl: "http://localhost:5173/success",
+      furl: "http://localhost:5173/failed",
+      ...(req.body?.udfFields || {}) // optional UDF fields
+    };
+    console.log('payment data', paymentData);
+    const { paymentUrl, txnid, amount } = await initiatePayment(paymentData);
+    console.log(paymentUrl);
+    return res.status(200).json({
+      success: true,
+      message: "Payment link generated successfully!",
+      paymentUrl,
+      txnid,
+      amount
+    });
+  }
+  catch (error) {
+    console.log("error in initiate payment route: ", error);
+    res.status(500).json({
+      error: "initate payment gateway error"
     });
   }
 });
